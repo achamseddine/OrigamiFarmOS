@@ -5,6 +5,7 @@ import '../core/widgets/nav_rail.dart';
 import '../domain/entities/access.dart';
 import '../features/animals/animal_status_screen.dart';
 import '../features/employees/employees_screen.dart';
+import '../features/equipment/equipment_screen.dart';
 import '../features/feed/feed_workspace_screen.dart';
 import '../features/finance/sales_finance_screen.dart';
 import '../features/health/health_intelligence_screen.dart';
@@ -69,6 +70,10 @@ final List<_Destination> _destinations = [
   // opened from each module's own page for whoever reads only that area.
   _Destination(FarmIcon.report, 'navReports', () => const ReportsScreen(),
       accent: FarmColors.olive, modules: [FarmModule.reports, FarmModule.finance]),
+  // Package 9: the farm's machines and their preventive maintenance. After
+  // Feed & Inventory, so an inventory deep link still lands there.
+  _Destination(FarmIcon.tractor, 'navEquipment', () => const EquipmentScreen(),
+      accent: FarmColors.clay, modules: [FarmModule.inventory, FarmModule.feedNutrition]),
   _Destination(FarmIcon.task, 'navTasks', () => const TasksScreen(), accent: FarmColors.cedar, modules: [FarmModule.tasks]),
   _Destination(FarmIcon.people, 'navEmployees', () => const EmployeesScreen(), accent: FarmColors.milkBlue, modules: [FarmModule.employees]),
   _Destination(FarmIcon.settings, 'navSettings', () => const SettingsScreen(),

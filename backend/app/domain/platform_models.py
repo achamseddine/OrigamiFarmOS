@@ -37,13 +37,15 @@ def _now() -> datetime:
 
 
 UOM_DIMENSIONS = ("mass", "volume", "count", "concentration", "dose_rate", "energy", "time", "length", "area", "other")
-ASSET_TYPES = ("mixer", "tractor", "pump", "generator", "milking_machine", "cooling_tank", "incubator", "sprayer", "vehicle", "building", "other")
+# Package 9: crushers, sprinklers, greenhouse equipment and solar/inverter systems too (no live monitoring: readings are entered).
+ASSET_TYPES = ("mixer", "crusher", "tractor", "pump", "sprinkler", "generator", "solar_inverter", "milking_machine", "cooling_tank", "incubator",
+               "greenhouse_equipment", "sprayer", "vehicle", "building", "other")
 ASSET_STATUSES = ("active", "out_of_service", "retired")
 ROUTE_CODES = (
     "pharmacy_stock", "pharmacy_critical", "pharmacy_expiry", "emergency_escalation", "emergency_manager", "emergency_veterinarian",
-    "emergency_reassessment", "feed_performance", "procurement_requisition", "approval_request",
+    "emergency_reassessment", "feed_performance", "procurement_requisition", "approval_request", "maintenance_due",
 )
-JOB_CODES = ("feed_performance_cycle", "pharmacy_scan", "emergency_reassessment_check")
+JOB_CODES = ("feed_performance_cycle", "pharmacy_scan", "emergency_reassessment_check", "maintenance_due_scan")
 
 
 class UnitOfMeasure(Base):

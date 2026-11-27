@@ -171,3 +171,16 @@ AssetRegistered, AssetMoved, MeterReadingRecorded, MaintenanceDue, WorkOrderCrea
 
 ## 11. Acceptance
 Tractors/pumps/milking equipment are not inventory consumables; parts and lubricants are; preventive maintenance can be calendar/meter driven; downtime/history/cost are retained; field operations can reference asset use; maintenance costs can flow to cost centers without changing asset history.
+
+## 12. Implementation status (v0.8.16, master prompt Package 9)
+- **asset** (§2): the existing `farm_assets` (status active | out_of_service | retired).
+- **asset_meter / reading** (§3): `asset_meters` (meter type, unit, rollover value) and `asset_meter_readings` (the value shown and the `cumulative_value` with rollovers added back, which plans compare). A reading must fit between the readings before and after it in time.
+- **maintenance_plan** (§4): `maintenance_plans` — calendar, meter or combined (whichever first), `next_due_date` / `next_due_meter`, `last_done_at`, `warn_days`; due soon also within 10% of the meter interval.
+- **maintenance_work_order** (§5): `maintenance_work_orders` (`WO-000001` per farm, unique), with `took_out_of_service` and `meter_reading_at_completion`; completion sets the plan's next due from the completion date and that reading.
+- **maintenance_part** (§6): `maintenance_parts`, each with its own `inventory_transactions` row (`out`, reason `maintenance`, linked to the work order) at the item's cost; the stock line is row-locked and re-read. **Gap:** generic stock has no lots (`inventory_lot_id` of the design). A part recorded by mistake is **returned**, never deleted: `status` `returned`, `returned_at`, `return_reason` and `return_transaction_id` — its own `in` movement (reason `maintenance_return`), once (the part row is locked and re-read, so two people returning it at once return it once); the work order's cost then leaves it out.
+- **maintenance_labor** (§7): `maintenance_labour` (an employee or an external provider, hours, cost in USD). An outside mechanic's priced work is the farm's expense: one `expenses` row (category `repairs`, owed or paid, linked back by `expense_id` and the expense's `source_type` `maintenance_labour`), posted once; the farm's own people are not an expense here (their pay is Payroll's).
+- **Assignment:** the manager (Stock or Feed approve) gives a work order to someone: `assigned_to`, and a Task (`source_type` `maintenance_work_order`) on their Tasks and My Day; reassigning moves the same task; completing or cancelling the work order closes it.
+- **Asset types:** the mixer, the crusher, pumps, sprinklers, the generator, the solar inverter, the milking machine, the cooling tank, greenhouse equipment and the rest are all `farm_assets` with meters and plans; nothing reads a BMS or IoT feed — readings are entered by people.
+- **Due notices:** route `maintenance_due`; a reading that makes a plan due, and the daily `maintenance_due_scan`, tell the recipients once per plan and next due.
+- **Not yet:** asset_inspection and asset_calibration (§8), asset_usage (§9), cost entries / cost centres; a due plan becomes a work order (and its task) only when someone opens one.
+
