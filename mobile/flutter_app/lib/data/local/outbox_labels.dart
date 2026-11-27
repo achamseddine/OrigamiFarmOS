@@ -71,6 +71,8 @@ const Map<String, OutboxDescriptor> _byPathPrefix = {
   '/assets': (labelKey: 'outboxAsset', moduleCode: FarmModule.inventory),
   '/meters': (labelKey: 'outboxMeterReading', moduleCode: FarmModule.inventory),
   '/maintenance': (labelKey: 'outboxMaintenance', moduleCode: FarmModule.inventory),
+  // Animal photos (Package 10): chosen as primary or removed.
+  '/animal-photos': (labelKey: 'outboxAnimalPhoto', moduleCode: FarmModule.animals),
   '/procurement/purchase-orders': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   '/procurement/supplier-items': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   // A mix or a correction sent to the manager (approval requests).
@@ -111,6 +113,10 @@ const Map<String, OutboxDescriptor> _cropCycleParts = {
 
 OutboxDescriptor describeWrite(String path) {
   final segments = path.split('/');
+  // A photo sent for an animal (`/animals/{id}/photos`, Package 10).
+  if (segments.length == 4 && segments[1] == 'animals' && segments[3] == 'photos') {
+    return (labelKey: 'outboxAnimalPhoto', moduleCode: FarmModule.animals);
+  }
   if (segments.length > 3 && segments[1] == 'crop-plantings') {
     final part = _cropCycleParts[segments[3]];
     if (part != null) return part;

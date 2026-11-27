@@ -10471,6 +10471,187 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animals/{animal_id}/photos:
+    post:
+      tags:
+      - animal photos
+      summary: Upload
+      operationId: upload_api_v1_animals__animal_id__photos_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Upload Api V1 Animals  Animal Id  Photos Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - animal photos
+      summary: List Photos
+      operationId: list_photos_api_v1_animals__animal_id__photos_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      - name: include_removed
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Removed
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Photos Api V1 Animals  Animal Id  Photos Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/file:
+    get:
+      tags:
+      - animal photos
+      summary: Photo File
+      description: 'The file itself, for an image on the tablet or in the browser: only to a
+
+        signed-in person of the photo''s farm who may see the animals (ADR-009) —
+
+        never a public media URL. A removed photo is gone (404).'
+      operationId: photo_file_api_v1_animal_photos__photo_id__file_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: string
+          default: thumb
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/primary:
+    post:
+      tags:
+      - animal photos
+      summary: Make Primary
+      operationId: make_primary_api_v1_animal_photos__photo_id__primary_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Make Primary Api V1 Animal Photos  Photo Id  Primary Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/remove:
+    post:
+      tags:
+      - animal photos
+      summary: Remove
+      operationId: remove_api_v1_animal_photos__photo_id__remove_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/PhotoRemoveIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Remove Api V1 Animal Photos  Photo Id  Remove Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/approval-requests:
     get:
       tags:
@@ -23396,6 +23577,50 @@ components:
       description: '`PUT /pharmacy/policies/{item_id}` — the farm manager''s own
 
         thresholds (acceptance 3). None leaves a threshold unset.'
+    PhotoRemoveIn:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Reason
+      type: object
+      title: PhotoRemoveIn
+    PhotoUploadIn:
+      properties:
+        data_base64:
+          type: string
+          title: Data Base64
+        content_type:
+          anyOf:
+          - type: string
+            maxLength: 40
+          - type: 'null'
+          title: Content Type
+        taken_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Taken At
+        caption:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Caption
+        make_primary:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Make Primary
+      type: object
+      required:
+      - data_base64
+      title: PhotoUploadIn
+      description: '`POST /animals/{id}/photos` — the picture as base64 (JSON, so it can wait in the tablet''s
+        outbox).'
     PlanIn:
       properties:
         asset_id:

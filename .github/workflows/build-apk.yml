@@ -106,14 +106,15 @@ jobs:
       - name: Publish versioned APK prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tablet-v0.8.16-build-${{ github.run_number }}
+          tag_name: tablet-v0.8.17-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: "Origami FarmOS v0.8.16 — tablet APK 0.8.${{ github.run_number }}"
+          name: "Origami FarmOS v0.8.17 — tablet APK 0.8.${{ github.run_number }}"
           body: |
             **Build 0.8.${{ github.run_number }}** — commit ${{ github.sha }} on branch `${{ github.ref_name }}`.
             Release notes: [product/RELEASES.md at this commit](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/product/RELEASES.md).
 
             **Pre-release / on-farm test APK.** What is new since the last tablet build:
+            - **v0.8.17:** **Animal photos** (an animal's page → *Photos*) — take one with the camera or choose one from the gallery; the farm server checks it, turns it upright, drops its metadata (GPS included) and keeps it with a thumbnail; her main photo shows wherever she is listed; offline photos wait on the tablet; removed photos stay on file with a reason. **The server needs migration `a2c4e6f8b0d1` and a writable `FARMOS_MEDIA_DIR`.**
             - **v0.8.16:** **Equipment** (a new page) — meters and readings on each machine, preventive maintenance by date or by meter (whichever comes first), what is overdue or due soon with the managers told once, work orders that take a machine out of service, parts out of the stock and labour with their cost, completion setting the next service, and each machine's history. **The server needs migration `f1b3d5a7c9e2`.**
             - **v0.8.15:** **Corn silage** (Feed → *Silage*) — the harvest for the silo taken into the feed stock once with the field's costs; ensiling into a silo, the silage held while it ferments, checks at the silo (pH, temperature, dry matter, smell), opening it, feeding it through the same ledger, what is left and lost, and the trace from the field to the herd. **The server needs migration `e3f5a7c9b1d4`.**
             - **v0.8.14:** **Crop cycles** (Produce & Harvest → *Manage cycle*) — greenhouses, tunnels, fields and orchards; each crop cycle with its code, the work done (labour and the seeds, fertiliser and treatments taken from stock), the water and pumping cost, harvests into stock with losses, its produce sold, and its actual margin, unknown costs named, never counted as free. **The server needs migration `d9b1c3e5f7a2`.**

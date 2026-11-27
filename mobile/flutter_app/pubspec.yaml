@@ -39,6 +39,11 @@ dependencies:
   # sqflite_common_ffi_web:setup); unused on the tablet.
   sqflite_common_ffi_web: ^1.2.2
 
+  # Animal photos (architecture/ADR-009-ANIMAL-PHOTOS.md): the tablet's
+  # camera or gallery, and the browser's camera or file picker
+  # (image_picker_for_web), taken at most 1,600 px.
+  image_picker: ^1.2.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
