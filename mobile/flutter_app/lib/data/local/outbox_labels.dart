@@ -65,6 +65,8 @@ const Map<String, OutboxDescriptor> _byPathPrefix = {
   '/emergency/offline-runs': (labelKey: 'outboxEmergencyOffline', moduleCode: FarmModule.animalHealth),
   '/health/cases': (labelKey: 'outboxHealthCase', moduleCode: FarmModule.animalHealth),
   '/procurement': (labelKey: 'outboxRequisition', moduleCode: FarmModule.inventory),
+  // The corn silage chain (Package 8): ensilings, checks at the silo, opening it.
+  '/silage': (labelKey: 'outboxSilage', moduleCode: FarmModule.feedNutrition),
   '/procurement/purchase-orders': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   '/procurement/supplier-items': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   // A mix or a correction sent to the manager (approval requests).
@@ -99,6 +101,8 @@ const Map<String, OutboxDescriptor> _cropCycleParts = {
   'irrigation': (labelKey: 'outboxIrrigation', moduleCode: FarmModule.agriculture),
   'sales': (labelKey: 'outboxSale', moduleCode: FarmModule.sales),
   'close': (labelKey: 'outboxCropCycleClose', moduleCode: FarmModule.agriculture),
+  // A harvest taken in as the farm's own feed (Package 8).
+  'feed-harvests': (labelKey: 'outboxFeedHarvest', moduleCode: FarmModule.agriculture),
 };
 
 OutboxDescriptor describeWrite(String path) {

@@ -9618,6 +9618,274 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crop-plantings/{planting_id}/feed-harvests:
+    post:
+      tags:
+      - silage
+      summary: Feed Harvest
+      description: 'A harvest taken in as the farm''s own feed: its harvest record, and one
+
+        farm-produced feed lot carrying the cycle''s known costs. Never also in
+
+        the produce stock.'
+      operationId: feed_harvest_api_v1_crop_plantings__planting_id__feed_harvests_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: planting_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Planting Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedHarvestIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Feed Harvest Api V1 Crop Plantings  Planting Id  Feed Harvests Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/forage-lots:
+    get:
+      tags:
+      - silage
+      summary: Forage Lots
+      operationId: forage_lots_api_v1_silage_forage_lots_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Forage Lots Api V1 Silage Forage Lots Get
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/silos:
+    get:
+      tags:
+      - silage
+      summary: Silos
+      operationId: silos_api_v1_silage_silos_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Silos Api V1 Silage Silos Get
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/batches:
+    get:
+      tags:
+      - silage
+      summary: List Batches
+      operationId: list_batches_api_v1_silage_batches_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response List Batches Api V1 Silage Batches Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - silage
+      summary: Ensile
+      description: 'An ensiling: each lot leaves stock by its own movement (too little in
+
+        one refuses it all), the silage comes in at the cost of what went in and
+
+        is held while it ferments.'
+      operationId: ensile_api_v1_silage_batches_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnsileIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ensile Api V1 Silage Batches Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/batches/{batch_id}:
+    get:
+      tags:
+      - silage
+      summary: Get Batch
+      operationId: get_batch_api_v1_silage_batches__batch_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Batch Api V1 Silage Batches  Batch Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/observations:
+    post:
+      tags:
+      - silage
+      summary: Observe
+      operationId: observe_api_v1_silage_batches__batch_id__observations_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SilageObservationIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Observe Api V1 Silage Batches  Batch Id  Observations Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/open:
+    post:
+      tags:
+      - silage
+      summary: Open Silo
+      description: 'The silo opened: its silage is released for feeding. Before it has
+
+        fermented its days, only Feed approval opens it, saying why.'
+      operationId: open_silo_api_v1_silage_batches__batch_id__open_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/SiloOpenIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Open Silo Api V1 Silage Batches  Batch Id  Open Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/trace:
+    get:
+      tags:
+      - silage
+      summary: Trace
+      operationId: trace_api_v1_silage_batches__batch_id__trace_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Trace Api V1 Silage Batches  Batch Id  Trace Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/approval-requests:
     get:
       tags:
@@ -17014,6 +17282,121 @@ components:
       type: object
       title: EmployeeUpdate
       description: Every field optional — a PATCH only changes what it names.
+    EnsileIn:
+      properties:
+        inputs:
+          items:
+            $ref: '#/components/schemas/EnsileInputIn'
+          type: array
+          minItems: 1
+          title: Inputs
+        storage_location_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Storage Location Id
+        new_silo_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: New Silo Name
+        output_feed_product_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Output Feed Product Id
+        output_product_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Output Product Name
+        output_quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Output Quantity
+        unit:
+          type: string
+          title: Unit
+          default: kg
+        ensiled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ensiled At
+        sealed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Sealed At
+        min_fermentation_days:
+          type: integer
+          maximum: 365.0
+          minimum: 0.0
+          title: Min Fermentation Days
+          default: 21
+        target_dry_matter_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Target Dry Matter Pct
+        measured_dry_matter_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Measured Dry Matter Pct
+        density_kg_m3:
+          anyOf:
+          - type: number
+            maximum: 2000.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Density Kg M3
+        code:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Code
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - inputs
+      title: EnsileIn
+      description: '`POST /silage/batches` — lots going into a silo, and the silage that came of them.'
+    EnsileInputIn:
+      properties:
+        feed_lot_id:
+          type: string
+          title: Feed Lot Id
+        quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Quantity
+        unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit
+      type: object
+      required:
+      - feed_lot_id
+      - quantity
+      title: EnsileInputIn
     EscalateIn:
       properties:
         reason:
@@ -17337,6 +17720,87 @@ components:
         (open stock exceptions, v0.8.4); available = usable lot stock −
 
         untraced − reserved for other purposes.'
+    FeedHarvestIn:
+      properties:
+        gross_quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Gross Quantity
+        unit:
+          type: string
+          title: Unit
+          default: kg
+        harvested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Harvested At
+        loss_quantity:
+          type: number
+          minimum: 0.0
+          title: Loss Quantity
+          default: 0
+        loss_reason:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Loss Reason
+        moisture_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Moisture Pct
+        feed_product_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Feed Product Id
+        feed_product_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Feed Product Name
+        grade:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Grade
+        disposition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Disposition
+          default: ensiling
+        chop_labour_hours:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Chop Labour Hours
+        chop_cost:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Chop Cost
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - gross_quantity
+      title: FeedHarvestIn
+      description: '`POST /crop-plantings/{id}/feed-harvests` — a harvest taken in as the
+
+        farm''s own feed (chopped forage for the silo, for example).'
     FeedLotOut:
       properties:
         id:
@@ -25028,6 +25492,50 @@ components:
       required:
       - code
       title: SignIn
+    SilageObservationIn:
+      properties:
+        observation_type:
+          type: string
+          title: Observation Type
+        value_numeric:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value Numeric
+        value_text:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Value Text
+        observed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Observed At
+      type: object
+      required:
+      - observation_type
+      title: SilageObservationIn
+      description: '`POST /silage/batches/{id}/observations` — a check at the silo.'
+    SiloOpenIn:
+      properties:
+        opened_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Opened At
+        early_reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Early Reason
+      type: object
+      title: SiloOpenIn
+      description: '`POST /silage/batches/{id}/open` — before it is ready, the manager says why.'
     SkipStepIn:
       properties:
         reason:

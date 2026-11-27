@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 151 tables, 60 secondary indexes.
+-- 156 tables, 63 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -3047,6 +3047,31 @@ CREATE TABLE goods_receipt_lines (
 );
 CREATE INDEX ix_goods_receipt_lines_purchase_order_line_id ON goods_receipt_lines (purchase_order_line_id);
 
+CREATE TABLE post_harvest_transformations (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    transformation_type VARCHAR(60) NOT NULL,
+    code VARCHAR(100) NOT NULL,
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(30) NOT NULL,
+    output_feed_product_id VARCHAR(36) NOT NULL,
+    output_inventory_item_id VARCHAR(36) NOT NULL,
+    output_feed_lot_id VARCHAR(36),
+    input_quantity FLOAT NOT NULL,
+    actual_output_quantity FLOAT,
+    unit VARCHAR(20) NOT NULL,
+    notes TEXT,
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_post_harvest_transformations_code UNIQUE (farm_id, code),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(output_feed_product_id) REFERENCES feed_products (id),
+    FOREIGN KEY(output_inventory_item_id) REFERENCES inventory_items (id),
+    FOREIGN KEY(output_feed_lot_id) REFERENCES feed_lots (id)
+);
+
 CREATE TABLE feed_usage_policy_rules (
     id VARCHAR(36) NOT NULL,
     policy_id VARCHAR(36) NOT NULL,
@@ -3088,6 +3113,28 @@ CREATE TABLE inventory_transactions (
     FOREIGN KEY(stock_exception_id) REFERENCES feed_stock_exceptions (id)
 );
 
+CREATE TABLE silage_batches (
+    transformation_id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    storage_location_id VARCHAR(36) NOT NULL,
+    ensiled_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    sealed_at TIMESTAMP WITH TIME ZONE,
+    ready_at TIMESTAMP WITH TIME ZONE,
+    min_fermentation_days INTEGER NOT NULL,
+    opened_at TIMESTAMP WITH TIME ZONE,
+    opened_early_reason TEXT,
+    target_dry_matter_pct FLOAT,
+    measured_dry_matter_pct FLOAT,
+    fermentation_status VARCHAR(30) NOT NULL,
+    density_kg_m3 FLOAT,
+    PRIMARY KEY (transformation_id),
+    CONSTRAINT ck_silage_target_dm CHECK (target_dry_matter_pct IS NULL OR (target_dry_matter_pct >= 0 AND target_dry_matter_pct <= 100)),
+    CONSTRAINT ck_silage_measured_dm CHECK (measured_dry_matter_pct IS NULL OR (measured_dry_matter_pct >= 0 AND measured_dry_matter_pct <= 100)),
+    FOREIGN KEY(transformation_id) REFERENCES post_harvest_transformations (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(storage_location_id) REFERENCES locations (id)
+);
+
 CREATE TABLE field_operation_inputs (
     id VARCHAR(36) NOT NULL,
     field_operation_id VARCHAR(36) NOT NULL,
@@ -3103,3 +3150,58 @@ CREATE TABLE field_operation_inputs (
     FOREIGN KEY(inventory_transaction_id) REFERENCES inventory_transactions (id)
 );
 CREATE INDEX ix_field_operation_inputs_field_operation_id ON field_operation_inputs (field_operation_id);
+
+CREATE TABLE harvest_lots (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    harvest_record_id VARCHAR(36) NOT NULL,
+    feed_lot_id VARCHAR(36) NOT NULL,
+    inventory_item_id VARCHAR(36) NOT NULL,
+    quantity FLOAT NOT NULL,
+    unit VARCHAR(20) NOT NULL,
+    production_transaction_id VARCHAR(36),
+    grade_code VARCHAR(50),
+    disposition_code VARCHAR(50),
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_harvest_lots_quantity CHECK (quantity > 0),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(harvest_record_id) REFERENCES harvest_records (id),
+    UNIQUE (feed_lot_id),
+    FOREIGN KEY(feed_lot_id) REFERENCES feed_lots (id),
+    FOREIGN KEY(inventory_item_id) REFERENCES inventory_items (id),
+    FOREIGN KEY(production_transaction_id) REFERENCES inventory_transactions (id)
+);
+CREATE INDEX ix_harvest_lots_harvest_record_id ON harvest_lots (harvest_record_id);
+
+CREATE TABLE post_harvest_inputs (
+    id VARCHAR(36) NOT NULL,
+    transformation_id VARCHAR(36) NOT NULL,
+    feed_lot_id VARCHAR(36) NOT NULL,
+    quantity FLOAT NOT NULL,
+    unit VARCHAR(20) NOT NULL,
+    unit_cost FLOAT,
+    consumption_transaction_id VARCHAR(36),
+    PRIMARY KEY (id),
+    CONSTRAINT ck_post_harvest_inputs_quantity CHECK (quantity > 0),
+    FOREIGN KEY(transformation_id) REFERENCES post_harvest_transformations (id),
+    FOREIGN KEY(feed_lot_id) REFERENCES feed_lots (id),
+    FOREIGN KEY(consumption_transaction_id) REFERENCES inventory_transactions (id)
+);
+CREATE INDEX ix_post_harvest_inputs_transformation_id ON post_harvest_inputs (transformation_id);
+
+CREATE TABLE silage_observations (
+    id VARCHAR(36) NOT NULL,
+    transformation_id VARCHAR(36) NOT NULL,
+    observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    observation_type VARCHAR(60) NOT NULL,
+    value_numeric FLOAT,
+    value_text TEXT,
+    unit VARCHAR(20),
+    recorded_by VARCHAR(36),
+    recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(transformation_id) REFERENCES silage_batches (transformation_id)
+);
+CREATE INDEX ix_silage_observations_batch ON silage_observations (transformation_id, observed_at);

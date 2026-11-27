@@ -15,6 +15,7 @@ import 'package:farmos/providers/access_provider.dart';
 import 'package:farmos/providers/agriculture_provider.dart';
 import 'package:farmos/providers/approvals_provider.dart';
 import 'package:farmos/providers/purchase_orders_provider.dart';
+import 'package:farmos/providers/silage_provider.dart';
 import 'package:farmos/app/update/app_update_provider.dart';
 import 'package:farmos/providers/finance_provider.dart';
 import 'package:farmos/providers/milk_sales_provider.dart';
@@ -142,6 +143,7 @@ class SnapshotFarm {
         ChangeNotifierProvider(lazy: false, create: (_) => FeedingProvider(apiClient: api)..load()),
         ChangeNotifierProvider(lazy: false, create: (_) => ApprovalsProvider(apiClient: api, currentUserId: user.id)..load()),
         ChangeNotifierProvider(create: (_) => PurchaseOrdersProvider(apiClient: api)),
+        ChangeNotifierProvider(create: (_) => SilageProvider(apiClient: api)),
         ChangeNotifierProvider(lazy: false, create: (_) => MilkSalesProvider(apiClient: api)..load()),
         ChangeNotifierProvider(lazy: false, create: (_) => FinanceProvider(apiClient: api)),
         // Never asks the network in a test; a test that needs an update injects one.
