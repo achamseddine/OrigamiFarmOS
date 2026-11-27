@@ -102,6 +102,9 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
   # Package 3: each cow's milk value, costs and margin, reconciled with the records.
   step "cow profitability on PostgreSQL" bash -c \
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_animal_profitability_pg.py"
+  # Final integration acceptance: one farm through every package, on PostgreSQL.
+  step "integration journey on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_integration_journey_pg.py"
 fi
 
 if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
