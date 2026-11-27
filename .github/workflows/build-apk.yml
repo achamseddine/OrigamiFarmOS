@@ -106,14 +106,17 @@ jobs:
       - name: Publish versioned APK prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tablet-v0.8.17-build-${{ github.run_number }}
+          tag_name: tablet-v0.8.20-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: "Origami FarmOS v0.8.17 — tablet APK 0.8.${{ github.run_number }}"
+          name: "Origami FarmOS v0.8.20 — tablet APK 0.8.${{ github.run_number }}"
           body: |
             **Build 0.8.${{ github.run_number }}** — commit ${{ github.sha }} on branch `${{ github.ref_name }}`.
             Release notes: [product/RELEASES.md at this commit](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/product/RELEASES.md).
 
             **Pre-release / on-farm test APK.** What is new since the last tablet build:
+            - **v0.8.20:** **From the alert to the outcome** (Feed → Performance) — the manager records what was done about a feed performance alert; after the days chosen, the milk before and after is compared once from the records: as expected, no clear change or the opposite, with a confidence lowered for each confounder, or insufficient data; one notice until reviewed. Migration `d1f3a5c7e9b2`.
+            - **v0.8.19:** **Least-cost drafts** (Feed → Nutrition) — up to three drafts of a formula at today's prices (the cheapest, one with a safety margin, the closest to today's), each meeting every requirement; infeasible or insufficient data said plainly; a manager approves one as a new draft version of the formula. Migration `c9e1a3b5d7f0`.
+            - **v0.8.18:** **Feed nutrition** (Feed → Nutrition) — what the animals need, per species and stage, with its source and versions; a formula as the farm makes it (the base concentrate stays 1,210 kg before any premix, a premix on top as a what-if) assessed in its ration, each requirement met, below or above on dry matter — or **insufficient data**, naming what is unknown and recommending nothing. Migration `b7d9f1a3c5e8`.
             - **v0.8.17:** **Animal photos** (an animal's page → *Photos*) — take one with the camera or choose one from the gallery; the farm server checks it, turns it upright, drops its metadata (GPS included) and keeps it with a thumbnail; her main photo shows wherever she is listed; offline photos wait on the tablet; removed photos stay on file with a reason. **The server needs migration `a2c4e6f8b0d1` and a writable `FARMOS_MEDIA_DIR`.**
             - **v0.8.16:** **Equipment** (a new page) — meters and readings on each machine, preventive maintenance by date or by meter (whichever comes first), what is overdue or due soon with the managers told once, work orders that take a machine out of service, parts out of the stock and labour with their cost, completion setting the next service, and each machine's history. **The server needs migration `f1b3d5a7c9e2`.**
             - **v0.8.15:** **Corn silage** (Feed → *Silage*) — the harvest for the silo taken into the feed stock once with the field's costs; ensiling into a silo, the silage held while it ferments, checks at the silo (pH, temperature, dry matter, smell), opening it, feeding it through the same ledger, what is left and lost, and the trace from the field to the herd. **The server needs migration `e3f5a7c9b1d4`.**

@@ -96,6 +96,9 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
   # v0.8.17 (Package 10): animal photos, checked and stored by the server.
   step "crop cycles, silage, equipment and photos on PostgreSQL" bash -c \
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py tests/test_silage_chain_pg.py tests/test_equipment_maintenance_pg.py tests/test_animal_photos_pg.py"
+  # Packages 11–13: requirements, assessments, least-cost drafts, feed actions and outcomes, and their races.
+  step "nutrition, least-cost and feed actions on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_nutrition_assessment_pg.py tests/test_least_cost_formulation_pg.py tests/test_feed_actions_pg.py"
 fi
 
 # --- 2. The app: tablet and web from one codebase --------------------------

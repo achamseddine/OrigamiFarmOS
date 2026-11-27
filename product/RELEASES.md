@@ -1,5 +1,46 @@
 # Releases
 
+## v0.8.20 — Feed performance: from the alert to what the manager did, and what came of it
+
+Master prompt Package 13 (database/FEED-PERFORMANCE-ACTIONS.md). On the tablet and the web app (Feed → **Performance**, on each alert), measured by the server. Built on the existing Feed Performance Intelligence: alerts still wait for enough evidence, lose confidence for every confounder, and never twin.
+- **Record action** (the manager), on an alert about an animal's or a herd's production: what was done — back to the previous lot, another supplier, a sample sent, the formula revised, the feeding adjusted, a health check — what the milk (or eggs, or growth) should do, and how many days to wait. The alert is acknowledged. One action at a time per alert; it can be cancelled with a reason.
+- **The outcome, measured once** after those days — by the daily cycle, or *Measure now*: the same number of days before against the days after, from the milk records themselves. *As expected*, *no clear change* or *the opposite* — or **insufficient data** when fewer than five days are recorded on either side (never read as no change).
+- **Confidence** starts at 0.80 and drops for each confounder seen in between — a health event, a calving or a dry-off, animals moved, another feed change, a change of the milked herd — and for what the farm does not record; each reduction is listed. *An association with the action, not proof that it caused it.*
+- **One bell notice** per outcome for the manager, until marked reviewed.
+- Server: **migration `d1f3a5c7e9b2`** (after `c9e1a3b5d7f0`): table `feed_performance_actions`. Endpoints `GET /feed-performance/actions`, `GET …/{id}`, `POST /feed-performance/alerts/{id}/actions`, `POST /feed-performance/actions/{id}/measure | review | cancel`. The daily cycle reports `outcomes_measured`. Events `feed_action_recorded`, `feed_action_outcome_measured`, `feed_action_outcome_reviewed`, `feed_action_cancelled`.
+- Tests: backend +7 (`test_feed_actions.py`: measured once as expected with its confidence and one bell notice, a health event lowering the confidence, the opposite, too few records, the cycle measuring once, rules and farms, alerts that cannot be measured) and the same on PostgreSQL 16 with a two-manager race (`test_feed_actions_pg.py`, in the PostgreSQL steps of `scripts/verify-all.sh`); app +5 (`test/records/feed_actions_test.dart`).
+
+## v0.8.19 — Least-cost drafts: the cheapest formula that still meets the requirements
+
+Master prompt Package 12 (database/LEAST-COST-FORMULATION.md, architecture/ADR-010-LEAST-COST-SOLVER.md). On the tablet and the web app (Feed → **Nutrition**), solved by the server. Built on v0.8.18's requirements and analyses.
+- **Find least-cost drafts** for a formula: its ingredients (or the ones allowed, each with a minimum and maximum share), its batch size (the base concentrate's 1,210 kg), the ration (concentrate per head, silage, weight) and a premix on top if any — against one version of the requirements.
+- **Up to three drafts:** *A, the cheapest*; *B, the cheapest with a safety margin* (3 % inside every bound by default); *C, the closest to today's formula* (the fewest kg changed). Each meets every requirement, is costed ingredient by ingredient at **today's prices** (the lot used next and its supplier, else the feed's price) and says what it saves against the current formula.
+- **Infeasible** says which requirement cannot be reached (calcium with no mineral source, protein with the soybean held to 5 %…). **Insufficient data** — an analysis, a dry matter or a price not known — runs nothing at all.
+- **Blocked:** another species' requirements, an ingredient or a premix the feed rules do not allow for the species.
+- **Approved by the manager**, with a reason, once per run: the draft becomes a new **draft** version of the formula — never active by itself, activated by the usual formula approval. The run, its prices and every batch stay as they were when prices change.
+- Server: **migration `c9e1a3b5d7f0`** (after `b7d9f1a3c5e8`): table `formulation_runs`. Endpoints `GET/POST /nutrition/least-cost`, `GET …/{id}`, `POST …/{id}/approve`. Events `least_cost_formulated`, `least_cost_draft_approved`. A small in-house solver (no new dependency, ADR-010).
+- Tests: backend +14 (`test_lp_solver.py` 6 on known optima, infeasible, unbounded, degenerate cycling; `test_least_cost_formulation.py` 8) and the same on PostgreSQL 16 with a two-manager approval race (`test_least_cost_formulation_pg.py`, in the PostgreSQL steps of `scripts/verify-all.sh`); app +7 (`test/records/least_cost_test.dart`).
+- Not in this release: optimisation across several groups at once, stock availability as a constraint, amino acids.
+
+## v0.8.18 — Feed nutrition: what the animals need, and whether the formula meets it
+
+Master prompt Package 11 (database/NUTRITION-ASSESSMENT.md). On the tablet and the web app (Feed → **Nutrition**), computed and enforced by the server. Built on the existing feed formulas and nutrient analyses — nothing is copied, and no formula, batch or feeding program is ever changed by it.
+- **What the animals need** (the manager): requirement sets per species and stage — cows in early lactation at 650 kg, ewes in late gestation… — each nutrient's minimum and/or maximum on the ration's dry matter (protein, energy, NDF and the new **physically effective NDF**, calcium, phosphorus…), the reference weight and the dry matter they are expected to eat, and **where the figures come from** (required).
+  - A change is a **new version** with its own source; the old one is kept, and what was assessed against it still reads as it was.
+- **Assess a formula:** the formula **as the farm makes it** — the base concentrate stays **1,210 kg before any premix**, never relabelled a one-ton batch — in its ration (the concentrate per head, the forage, the animals' weight), against one version of the requirements.
+  - Each ingredient's latest lab analysis, else the declared one, **as fed and on dry matter**; what each ingredient brings to each nutrient.
+  - **A premix on top**, as a what-if: the 1,210 kg kept, the total and the inclusions recomputed; a premix not allowed for the species (a cattle-only premix for sheep) is refused.
+  - Each requirement **met, below or above**, with the dry matter eaten against what is expected, and an explanation that names the gap and the source — *an assessment, not a ration*.
+- **Insufficient data, never a guess:** an ingredient without its analysis or its dry matter (the soybean, the cottonseed, the beet pulp…), no intake, no forage, no weight, or a weight the requirements are not for — the assessment says exactly what is missing and **recommends nothing**. It never predicts milk.
+- **Other species** have their own requirements: a cow formula is not assessed against sheep requirements.
+- **Kept as computed:** every assessment is stored with the analyses and the requirement version it used; a later analysis makes a new one.
+- **Who:** whoever sees the feed reads; whoever makes feed assesses; the requirements are the manager's (Feed approval). Another farm sees nothing. Offline, an assessment waits and is computed when it reaches the server.
+- Server: **migration `b7d9f1a3c5e8`**.
+  - Tables `nutrition_requirement_sets`, `nutrition_requirement_values`, `nutrition_assessments`; the nutrient catalog gains `PENDF`.
+  - Endpoints: `GET/POST /nutrition/requirement-sets`, `GET …/{id}`, `POST …/{id}/versions`; `GET/POST /nutrition/assessments`, `GET …/{id}`.
+  - Events: `nutrition_requirements_recorded`, `nutrition_requirements_revised`, `nutrition_assessed`.
+- Tests: backend +12 (`test_nutrition_assessment.py`: the 1,210 kg mass balance and the premix on top, missing soy/cottonseed/beet pulp, unknown intake/forage/weight, everything known with calcium short, dry-matter conversion and DM-basis lab results, no DM, sources and versions, species, the premix policy, roles and farms, kept as computed and one per retry) and the same on PostgreSQL 16 with a two-manager revision race (`test_nutrition_assessment_pg.py`, in the PostgreSQL steps of `scripts/verify-all.sh`); app +11 (`test/records/nutrition_assessment_test.dart`).
+- Not in this release: least-cost formulation (Package 12), amino acids, DCAD, intake predicted from weight and milk.
 ## v0.8.17 — Animal photos: from the camera or the gallery, checked and kept by the farm server
 
 Master prompt Package 10 (architecture/ADR-009-ANIMAL-PHOTOS.md). On the tablet and the web app (an animal's page → **Photos**), enforced by the server.

@@ -457,6 +457,33 @@ CREATE TABLE notifications (
 CREATE INDEX ix_notifications_farm ON notifications (farm_id);
 CREATE INDEX ix_notifications_source ON notifications (farm_id, source_type, source_id);
 
+CREATE TABLE nutrition_requirement_sets (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    code VARCHAR(60) NOT NULL,
+    version INTEGER NOT NULL,
+    name VARCHAR(200) NOT NULL,
+    species_code VARCHAR(30) NOT NULL,
+    production_stage VARCHAR(60),
+    reference_body_weight_kg FLOAT,
+    milk_yield_kg FLOAT,
+    expected_dmi_kg FLOAT,
+    basis VARCHAR(20) NOT NULL,
+    source_type VARCHAR(30) NOT NULL,
+    source_reference VARCHAR(400) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    notes TEXT,
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    retired_at TIMESTAMP WITH TIME ZONE,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_nutrition_requirement_sets_version UNIQUE (farm_id, code, version),
+    CONSTRAINT ck_nutrition_requirement_sets_version CHECK (version >= 1),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(species_code) REFERENCES species (code)
+);
+CREATE INDEX ix_nutrition_requirement_sets_farm_id ON nutrition_requirement_sets (farm_id);
+
 CREATE TABLE recommendations (
     id VARCHAR(36) NOT NULL,
     farm_id VARCHAR(36) NOT NULL,
@@ -941,6 +968,22 @@ CREATE TABLE notification_routes (
     FOREIGN KEY(user_id) REFERENCES users (id)
 );
 CREATE INDEX ix_notification_routes_farm_route ON notification_routes (farm_id, route_code);
+
+CREATE TABLE nutrition_requirement_values (
+    id VARCHAR(36) NOT NULL,
+    requirement_set_id VARCHAR(36) NOT NULL,
+    nutrient_code VARCHAR(30) NOT NULL,
+    min_value FLOAT,
+    max_value FLOAT,
+    unit VARCHAR(20) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uq_nutrition_requirement_values_nutrient UNIQUE (requirement_set_id, nutrient_code),
+    CONSTRAINT ck_nutrition_requirement_values_bound CHECK (min_value IS NOT NULL OR max_value IS NOT NULL),
+    CONSTRAINT ck_nutrition_requirement_values_order CHECK (min_value IS NULL OR max_value IS NULL OR min_value <= max_value),
+    FOREIGN KEY(requirement_set_id) REFERENCES nutrition_requirement_sets (id),
+    FOREIGN KEY(nutrient_code) REFERENCES feed_nutrients (code)
+);
+CREATE INDEX ix_nutrition_requirement_values_requirement_set_id ON nutrition_requirement_values (requirement_set_id);
 
 CREATE TABLE procurement_approvals (
     id VARCHAR(36) NOT NULL,
@@ -2778,6 +2821,30 @@ CREATE TABLE feed_formula_components (
     FOREIGN KEY(feed_product_id) REFERENCES feed_products (id)
 );
 
+CREATE TABLE formulation_runs (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    requirement_set_id VARCHAR(36) NOT NULL,
+    base_formula_version_id VARCHAR(36),
+    status VARCHAR(30) NOT NULL,
+    inputs JSON NOT NULL,
+    result JSON NOT NULL,
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    approved_draft VARCHAR(10),
+    approved_by VARCHAR(36),
+    approved_at TIMESTAMP WITH TIME ZONE,
+    approval_note TEXT,
+    approved_formula_version_id VARCHAR(36),
+    PRIMARY KEY (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(requirement_set_id) REFERENCES nutrition_requirement_sets (id),
+    FOREIGN KEY(base_formula_version_id) REFERENCES feed_formula_versions (id),
+    FOREIGN KEY(approved_by) REFERENCES users (id),
+    FOREIGN KEY(approved_formula_version_id) REFERENCES feed_formula_versions (id)
+);
+CREATE INDEX ix_formulation_runs_farm_created ON formulation_runs (farm_id, created_at);
+
 CREATE TABLE lactation_episodes (
     id VARCHAR(36) NOT NULL,
     farm_id VARCHAR(36) NOT NULL,
@@ -2857,6 +2924,26 @@ CREATE TABLE medication_administrations (
     FOREIGN KEY(unit) REFERENCES units_of_measure (code)
 );
 CREATE INDEX ix_medication_admin_subject ON medication_administrations (farm_id, subject_type, subject_id);
+
+CREATE TABLE nutrition_assessments (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    formula_version_id VARCHAR(36) NOT NULL,
+    requirement_set_id VARCHAR(36) NOT NULL,
+    status VARCHAR(30) NOT NULL,
+    premix_product_id VARCHAR(36),
+    premix_quantity_kg FLOAT,
+    inputs JSON NOT NULL,
+    result JSON NOT NULL,
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(formula_version_id) REFERENCES feed_formula_versions (id),
+    FOREIGN KEY(requirement_set_id) REFERENCES nutrition_requirement_sets (id),
+    FOREIGN KEY(premix_product_id) REFERENCES feed_products (id)
+);
+CREATE INDEX ix_nutrition_assessments_version ON nutrition_assessments (farm_id, formula_version_id, created_at);
 
 CREATE TABLE feed_batch_performance_scores (
     feed_batch_id VARCHAR(36) NOT NULL,
@@ -3052,6 +3139,49 @@ CREATE TABLE feed_exposure_windows (
 );
 CREATE INDEX ix_feed_exposure_batch ON feed_exposure_windows (feed_batch_id);
 CREATE INDEX ix_feed_exposure_subject ON feed_exposure_windows (farm_id, subject_type, subject_id);
+
+CREATE TABLE feed_performance_actions (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    alert_id VARCHAR(36) NOT NULL,
+    assessment_id VARCHAR(36),
+    monitor_id VARCHAR(36) NOT NULL,
+    subject_type VARCHAR(10) NOT NULL,
+    subject_id VARCHAR(36) NOT NULL,
+    metric_code VARCHAR(40) NOT NULL,
+    action_type VARCHAR(40) NOT NULL,
+    description TEXT NOT NULL,
+    expected_effect VARCHAR(20) NOT NULL,
+    linked_entity_type VARCHAR(60),
+    linked_entity_id VARCHAR(36),
+    decided_by VARCHAR(36) NOT NULL,
+    decided_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    baseline_days INTEGER NOT NULL,
+    measure_after_days INTEGER NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    measured_at TIMESTAMP WITH TIME ZONE,
+    baseline_value FLOAT,
+    outcome_value FLOAT,
+    change_pct FLOAT,
+    outcome VARCHAR(30),
+    confidence_score FLOAT,
+    evidence_json JSON NOT NULL,
+    explanation TEXT,
+    reviewed_by VARCHAR(36),
+    reviewed_at TIMESTAMP WITH TIME ZONE,
+    cancel_reason TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_feed_perf_actions_windows CHECK (measure_after_days > 0 AND baseline_days > 0),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(alert_id) REFERENCES feed_performance_alerts (id),
+    FOREIGN KEY(assessment_id) REFERENCES feed_performance_assessments (id),
+    FOREIGN KEY(monitor_id) REFERENCES feed_performance_monitors (id),
+    FOREIGN KEY(decided_by) REFERENCES users (id),
+    FOREIGN KEY(reviewed_by) REFERENCES users (id)
+);
+CREATE INDEX ix_feed_perf_actions_alert ON feed_performance_actions (alert_id);
+CREATE INDEX ix_feed_perf_actions_farm_status ON feed_performance_actions (farm_id, status);
 
 CREATE TABLE feed_reconciliations (
     id VARCHAR(36) NOT NULL,
