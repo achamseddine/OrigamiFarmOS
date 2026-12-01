@@ -17,6 +17,19 @@ Final state, checked 2026-12-01:
   tablet A's write adds (the demo cow's own recent milking is correctly held as well). No milk-safety rule changed.
 - Both builds are pre-releases. Not production-ready; not deployed to any farm database.
 
+## Repository state (checked 2026-12-01)
+- `claude/origami-farmos-tablet-mvp-u88i3e` (default branch, Ali's) is still at `d642251`: no commits since the
+  v0.8.20 merge. Ali's own last code commits are from 2026-11-15 (morning screen: never blank, Retry, reload on
+  reconnect; ApiException/ConnectionMonitor imports) and 2026-11-14 (merge of Rami's review, a restored brace).
+  Ali merged PR #44 on 2026-11-28; every other PR is opened by Rami's account.
+- PRs #34, #35, #36, #38, #39, #40 and #44 are closed as merged. PRs #37, #41, #42 and #43 are still **open** only
+  because their bases are the stacked package branches (p1, p2, p11, p12); their commits are all in the default
+  branch already. They can be closed as superseded by #44 (owner's call).
+- PR #14 (docs: animal/feed flow audit, 2026-11-13, based on `feat/qr-animal-quick-entry`) is still open and stale.
+- Other non-Claude branches (Rami's, 2026-11-10 to 11-24): `import/origami-farmos-v0.8`, `fix/login-*`,
+  `fix/azure-app-url-vs-db-secret`, `docs/animal-feed-flow-audit-20261113`, `feat/qr-animal-quick-entry`,
+  `origami-farmos-baseline-*`. Nothing new there since the release.
+
 ## Not released: work that exists, unmerged
 | Package | Branch | State |
 |---|---|---|
