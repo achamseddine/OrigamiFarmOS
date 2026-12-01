@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel, field_validator, model_validator
 
+from app.core import media
 from app.livestock import catalog
 from app.schemas.common import ORMModel
 from app.schemas.livestock import IdentifierIn, IdentifierOut
@@ -68,6 +69,13 @@ class AnimalOut(ORMModel):
     # above is the primary one's value, kept for display and search.
     identifiers: list[IdentifierOut] = []
 
+    @field_validator("photo_path")
+    @classmethod
+    def _photo_link(cls, v: str | None) -> str | None:
+        """An uploaded photo is stored as a reference; it is answered as its
+        thumbnail's stable address on the farm server (ADR-009)."""
+        return media.photo_link(v)
+
     @model_validator(mode="after")
     def _days_pregnant_today(self):
         """Days pregnant as of now, from the estimated conception — a stored
@@ -90,6 +98,14 @@ class AnimalOut(ORMModel):
         if withdrawal_until.tzinfo is None:
             withdrawal_until = withdrawal_until.replace(tzinfo=timezone.utc)
         return withdrawal_until > datetime.now(timezone.utc)
+
+
+def _no_photo_reference(v: str | None) -> str | None:
+    """`animal-photo:<id>` is set by the photo service (ADR-009), never by hand:
+    otherwise an animal could be pointed at another farm's photo."""
+    if v is not None and v.strip().startswith(media.PHOTO_REF):
+        raise ValueError("an uploaded photo is chosen with POST /animal-photos/{id}/primary")
+    return v
 
 
 class AnimalMove(BaseModel):
@@ -159,6 +175,11 @@ class AnimalCreate(BaseModel):
     purchase_cost: float | None = None
     current_value: float | None = None
     notes: str | None = None
+
+    @field_validator("photo_path")
+    @classmethod
+    def photo_reference_is_not_typed(cls, v: str | None) -> str | None:
+        return _no_photo_reference(v)
 
     @field_validator("name")
     @classmethod
@@ -234,6 +255,11 @@ class AnimalUpdate(BaseModel):
     current_value: float | None = None
     notes: str | None = None
     active: bool | None = None
+
+    @field_validator("photo_path")
+    @classmethod
+    def photo_reference_is_not_typed(cls, v: str | None) -> str | None:
+        return _no_photo_reference(v)
 
     @field_validator("sex")
     @classmethod

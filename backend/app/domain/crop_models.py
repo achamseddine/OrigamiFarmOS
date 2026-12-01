@@ -29,7 +29,8 @@ def _now() -> datetime:
 
 
 # Work done on a crop (CROPS-SCHEMA §5 examples, lower case).
-OPERATION_TYPES = ("plant", "fertilize", "spray", "weed", "prune", "irrigate", "harvest_prep", "other")
+# "chop": a forage chopped at harvest (Package 8), its cost carried into the harvest lot.
+OPERATION_TYPES = ("plant", "fertilize", "spray", "weed", "prune", "irrigate", "harvest_prep", "chop", "other")
 # Growing units (fields.unit_type).
 UNIT_TYPES = ("open_field", "greenhouse", "tunnel", "orchard")
 PURPOSES = ("sale", "feed", "seed", "mixed")

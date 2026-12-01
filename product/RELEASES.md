@@ -1,5 +1,13 @@
 # Releases
 
+## Integrated release v0.8.21 (2026-12-01) — Packages 8–10 on top of v0.8.20
+
+Corn silage (Package 8), equipment maintenance (Package 9) and animal photos (Package 10), first written as
+v0.8.15–v0.8.17 (their sections below), recovered from the local worktrees and integrated on v0.8.20. Their
+migrations now follow the v0.8.20 merge revision: `e5a7c9b1d3f6` → `e3f5a7c9b1d4` → `f1b3d5a7c9e2` →
+`a2c4e6f8b0d1` (the one head). A pre-release for staging: not production-ready; the camera has not been tested
+on a physical tablet.
+
 ## Integrated release v0.8.20 (2026-11-28) — Packages 1–7 and 11–13 together
 
 One build carries every package below from v0.8.9 to v0.8.20, merged into `claude/origami-farmos-tablet-mvp-u88i3e` from PRs #34, #35, #36, #37, #38, #39, #40, #41, #42 and #43. Migration `e5a7c9b1d3f6` only joins the two migration chains (no schema change). **Not included:** v0.8.15 corn silage, v0.8.16 equipment maintenance, v0.8.17 animal photos (Packages 8–10, frozen on their branches, never released), so those version numbers are skipped. A pre-release for on-farm testing, **not production-ready**: no physical tablet test, no real farm acceptance and no production deployment have been done.
@@ -45,6 +53,94 @@ Master prompt Package 11 (database/NUTRITION-ASSESSMENT.md). On the tablet and t
   - Events: `nutrition_requirements_recorded`, `nutrition_requirements_revised`, `nutrition_assessed`.
 - Tests: backend +12 (`test_nutrition_assessment.py`: the 1,210 kg mass balance and the premix on top, missing soy/cottonseed/beet pulp, unknown intake/forage/weight, everything known with calcium short, dry-matter conversion and DM-basis lab results, no DM, sources and versions, species, the premix policy, roles and farms, kept as computed and one per retry) and the same on PostgreSQL 16 with a two-manager revision race (`test_nutrition_assessment_pg.py`, in the PostgreSQL steps of `scripts/verify-all.sh`); app +11 (`test/records/nutrition_assessment_test.dart`).
 - Not in this release: least-cost formulation (Package 12), amino acids, DCAD, intake predicted from weight and milk.
+## v0.8.17 — Animal photos: from the camera or the gallery, checked and kept by the farm server
+
+Master prompt Package 10 (architecture/ADR-009-ANIMAL-PHOTOS.md). On the tablet and the web app (an animal's page → **Photos**), enforced by the server.
+- **Take a photo** with the tablet's camera, or choose one **from the gallery**; in a browser, its camera or a file. Taken at most 1,600 px.
+- **Checked by the farm server**, which does not trust the device:
+  - it must be a JPEG, PNG or WebP of at most 40 megapixels and 8 MB (a "decompression bomb" is refused);
+  - it is turned the right way up;
+  - **all of its metadata is dropped**, the GPS of the barn included;
+  - it is stored as a 1,600 px JPEG with a 320 px **thumbnail**, named by their SHA-256.
+- **Her main photo** shows wherever she is listed — the animal list, her page, the quick entry — through the app's existing photo slots. The first photo is the main one; another can be made the main one.
+- **Private to the farm:** a photo's address on the farm server is stable and serves it only to a signed-in person of the photo's farm who may see the animals (no sign-in: 401; another farm or a removed photo: 404). It is never a public media URL. The app sends its sign-in with each image. The farm's records hold a reference, never a device's file path, and the reference cannot be typed in by hand, so no one can point an animal at another farm's photo.
+- **Offline:** a photo taken with no network waits on the device (shown as *Waiting*) and is sent on the next sync, through the same outbox and idempotency key as every other record.
+- **Once:** a retry is stored once, and the same picture sent twice for the same animal is the same photo.
+- **Removed, not deleted:** removing a photo needs a reason. It stays on file and its links stop working; when it was the main photo, the newest other becomes it.
+- **Who:** whoever looks after the animals (Animals create or edit) takes, chooses and removes photos; Animals view sees them. Another farm sees nothing. Events and audit entries for each.
+- Server: **migration `a2c4e6f8b0d1`** (after `f1b3d5a7c9e2`) — table `animal_photos`.
+  - Endpoints: `POST /animals/{id}/photos` (base64 JSON); `GET /animals/{id}/photos`; `GET /animal-photos/{id}/file?size=thumb|full` (signed in); `POST /animal-photos/{id}/primary`; `POST /animal-photos/{id}/remove`.
+  - `photo_path` on animals is answered as the uploaded photo's thumbnail address; it can no longer be set to a photo reference by hand.
+  - Files under `FARMOS_MEDIA_DIR` (default `backend/media/`, not committed); **back it up with the database**.
+  - New dependencies (ADR-009): Pillow on the server, `image_picker` in the app.
+- Tests: backend +10 (`test_animal_photos.py`, with real images: a rotated photo carrying GPS, a PNG, a non-image, a decompression bomb, an oversize file) and the same on PostgreSQL 16 (`test_animal_photos_pg.py`); app +9 (`test/records/animal_photos_test.dart`).
+- Not in this release: photos of other records (fields, equipment, products); video; object storage; a retention policy for removed photos. **Not run:** the camera on a physical Android tablet (the permission prompt, the intent) and in a phone browser.
+
+## v0.8.16 — Equipment: preventive maintenance by date and by meter, work orders, parts from the stock
+
+Master prompt Package 9 (database/ASSET-MAINTENANCE-SCHEMA.md, Pass 6C §3–§7; behavioural model §15; status in the schema's new §12). On the tablet and the web app (a new **Equipment** page), enforced by the server. Built on the existing farm assets and the stock ledger: the machine is an asset, its oil, filters and parts are stock.
+- **Meters:** engine hours, pump hours, km, kWh or cycles on any machine.
+  - A reading only goes up. One taken offline and synced late is placed at its own time and must fit between the readings around it.
+  - An old counter that goes back to zero is counted on from its rollover value.
+- **Maintenance plans** (the manager): every so many days, every so many hours or km, or **whichever comes first**, with instructions. The first due date and meter are set from when it was last done and from the latest reading.
+- **What is due:** each plan is *overdue*, *due*, *due soon* (within its warning days, or within 10% of its meter interval) or *up to date*, worst first.
+  - The managers are told once, the first time a plan becomes due (by a reading, or by the daily scan for plans due by date), never twice for the same service.
+- **Work orders** (`WO-000001`), preventive from a plan or a repair or an inspection, with a priority. A plan has at most one open work order.
+  - A machine can be taken out of service while it is worked on, and comes back into service when the work is done or cancelled (unless other open work still holds it).
+- **Parts** — oil, filters, spares, fuel — leave the stock by their own movement at the item's cost. More than there is is refused; the stock line is locked and re-read, so two work orders cannot both take the last filter. Feed, medicine and produce are not spare parts.
+  - A part recorded by mistake is **returned to stock** with a reason: its own movement back in, once; it stays on the work order marked *returned* and leaves its cost.
+- **Labour:** the farm's own mechanic or an outside garage, the hours and the cost. Work that was not priced is named as unpriced, never counted as free.
+  - An outside mechanic's priced work goes to **Expenses** once (category *repairs*), owed to them or *paid now*. The farm's own people are not an expense here.
+- **Assigned** (the manager): a work order given to someone becomes their task, on their Tasks and My Day; given to someone else, the same task moves; done or cancelled, the task closes.
+- **Any machine:** the feed mixer and the crusher, pumps and sprinklers, the generator and the solar inverter, the milking machine and the cooling tank, greenhouse equipment, tractors and vehicles. Readings are entered by people: nothing here reads a BMS or an IoT feed.
+- **Completed:** what was done, the downtime, and the meter now. The plan's next due is set from the completion date and that reading (an oil change at 1,458 h every 250 h is next due at 1,708 h).
+- **Cancelled** with a reason: it stays on file, and the parts it used stay used.
+- **Each machine's history:** its meters, its plans, every work order with its parts, labour and cost, and the totals (services done, cost, downtime).
+- **The acceptance case** (test): a Massey Ferguson tractor at 1,200 engine hours, oil and filter every 250 h or 180 days.
+  - At 1,440 h it is due soon; at 1,455 h it is due and the managers are told.
+  - Work order WO-000001 takes it out of service; 15 L of oil (USD 90) and a filter (USD 25) leave the stock; the farm's mechanic works 2 h (USD 20) and an outside garage 1 h (USD 30).
+  - Completed at 1,458 h after 180 minutes down: USD 165, next due at 1,708 h or in 180 days, the tractor back in service.
+- **Who:** whoever may change the farm's assets (Inventory create or edit, Feed create) records readings and the work; the plans are the manager's (Inventory or Feed approval). Another farm sees nothing.
+- Server: **migration `f1b3d5a7c9e2`** (after `e3f5a7c9b1d4`).
+  - Tables `asset_meters`, `asset_meter_readings`, `maintenance_plans`, `maintenance_work_orders`, `maintenance_parts`, `maintenance_labour`.
+  - Endpoints: `POST /assets/{id}/meters`; `POST /meters/{id}/readings`; `GET/POST /maintenance/plans`; `GET /maintenance/due`; `GET /maintenance/parts`; `GET/POST /maintenance/work-orders`, `GET …/{id}`, `POST …/{id}/start | parts | labour | assign | complete | cancel`, `POST …/{id}/parts/{part}/return`; `GET /assets/{id}/maintenance`.
+  - A daily scheduled scan, `maintenance_due_scan`, and the notification route `maintenance_due` (managers and owners by default).
+  - Events: `asset_meter_added`, `meter_reading_recorded`, `maintenance_plan_created`, `maintenance_due`, `work_order_created`, `maintenance_started`, `maintenance_part_used`, `maintenance_part_returned`, `maintenance_labour_recorded`, `work_order_assigned`, `maintenance_completed`, `work_order_cancelled`, `asset_out_of_service`, `asset_returned_to_service`.
+- Tests: backend +11 (`test_equipment_maintenance.py`) and the same on PostgreSQL 16 with two two-thread races — the last filter, and the same part returned from two tablets (`test_equipment_maintenance_pg.py`, in the PostgreSQL step of `scripts/verify-all.sh`); app +18 (`test/records/equipment_test.dart`).
+  - Found by the PostgreSQL run: a part's return pointed at its stock movement before the movement was written, which PostgreSQL's foreign key refuses (SQLite does not check it). The movement is now written first.
+- Not in this release: inspections and calibrations (§8), asset usage linked to field work (§9), maintenance cost allocated to cost centres, spare parts from a supplier lot (generic stock has no lots).
+
+## v0.8.15 — Corn silage: from the field to the dairy herd, through one feed ledger
+
+Master prompt Package 8 (database/HARVEST-SILAGE-SCHEMA.md, Pass 6B; PASS6-INTEGRITY "Silage example"; status in the schema's new §10). On the tablet and the web app (Feed → **Silage**), enforced by the server. Built on v0.8.14's crop cycles and the existing feed lots — there is no silage stock table.
+- **The harvest for the silo.** A crop cycle's harvest taken in as the farm's own feed (*Harvest for the silo*):
+  - its harvest record (what was harvested, what was lost and why, the moisture) and **one harvest lot**: a farm-produced feed lot of the forage (*Chopped corn*), posted once through the feed ledger and never also into the produce stock;
+  - the lot **carries the cycle's known costs** not yet carried by an earlier harvest of it (a second cut carries only what was spent since the first). When a cost of the cycle is not known, the lot has no price and says why, never a price of zero;
+  - chopping at harvest is work on the cycle (*Chopping*), its cost carried into the lot.
+- **Ensiling** (*Ensile*): the lots that went in (the forage, an inoculant…) each leave stock by their own movement — too little in one refuses it all, nothing moves — into a silo (a farm location, named once).
+  - The silage comes in as one lot coded like the ensiling (`SIL-2026-001`), for what was actually put in — **never more than went in** — at the cost of what went in.
+  - It is **held while it ferments** (on hand, not available to feed) until the silo is opened; the days it needs (21 by default) give its ready date.
+  - The loss in the silo (what went in less what was put in) is kept, never hidden by changing the harvest.
+- **Checks at the silo:** temperature, pH, dry matter, density, smell, mould, what it looks like — numbers checked for sense; a pH above 4.5, a hot face, mould or a bad smell shows as an alert (a manager decides; nothing is blocked on it).
+- **Opening the silo** releases the silage for feeding. Before its ready date, only someone with Feed approval opens it, saying why (kept on the batch).
+- **Fed like any other feed:** feeding events take the silage lot through the same ledger, feed-usage policy and stock controls.
+- **What is left, from the ledger:** in, ensiled, loss in the silo (kg and %), fed, the shrink found at stock counts, on hand.
+- **Traced both ways:** back to the fields, crop cycles and harvest lots that went in; forward to every animal or group fed the silage, and how much.
+- A crop cycle grown for feed shows on its margin what went into the feed stock and the cost it carried there.
+- **The acceptance case** (test): an 8-dunum corn field (seed USD 200, urea USD 320, labour USD 140, pumping USD 60 = USD 720).
+  - 40,000 kg harvested, 400 kg left in the field: 39,600 kg of chopped corn into the feed stock at USD 720.
+  - Ensiled with 2 kg of inoculant (USD 60) into Bunker 1: 38,000 kg of silage (loss in the silo 1,602 kg, 4.05%) at USD 780, held 21 days; feeding it before then is refused.
+  - Checks pH 3.9, 24 °C, dry matter 33.5%, smell good. Opened; 500 kg fed to the dairy herd; a count finds 200 kg of shrink.
+  - Left: 37,300 kg. Traced to the corn field and its cycle, and to the herd.
+- **Who:** the field or feed team records the harvest for the silo; the feed team ensiles, checks and opens a ready silo; opening early needs Feed approval. Another farm sees nothing.
+- **Concurrency:** two people ensiling the last forage at once — one is refused (the lot's row lock); two naming the same new silage at once share one product instead of the second failing.
+- Server: **migration `e3f5a7c9b1d4`** (after `d9b1c3e5f7a2`).
+  - Tables `harvest_lots`, `post_harvest_transformations`, `post_harvest_inputs`, `silage_batches`, `silage_observations` (Pass 6B §2–§5).
+  - Endpoints: `POST /crop-plantings/{id}/feed-harvests`; `GET /silage/forage-lots`, `GET /silage/silos`; `GET/POST /silage/batches`; `GET /silage/batches/{id}`; `POST …/observations`; `POST …/open`; `GET …/trace`.
+  - Events: `harvest_recorded`, `harvest_lot_created`, `post_harvest_transformation_started`, `silage_ensiled`, `silage_batch_completed`, `silage_observation_recorded`, `silage_opened`, `farm_produced_feed_lot_released`.
+- Tests: backend +10 (`test_silage_chain.py`) and the same on PostgreSQL 16 with a two-thread ensiling race (`test_silage_chain_pg.py`, a new step in `scripts/verify-all.sh`); app +13 (`test/records/silage_test.dart`).
+- Not in this release: a lab analysis attached to the silage (it can be entered as a nutrient profile of the lot); several fills of one bunker on different days as one batch; a silo's capacity.
+
 ## v0.8.14 — Crop cycles: a greenhouse from planting to its actual margin
 
 Master prompt Package 7 (database/CROPS-SCHEMA.md §2, §4–§6, §8; status in its new §11). On the tablet and the web app (Produce & Harvest → a field's **Manage cycle**), enforced by the server. Built on the existing fields, crops, plantings, harvests, stock and Sales & Finance — no second crop or stock model.
