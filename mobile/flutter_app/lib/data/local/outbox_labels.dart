@@ -67,6 +67,10 @@ const Map<String, OutboxDescriptor> _byPathPrefix = {
   '/procurement': (labelKey: 'outboxRequisition', moduleCode: FarmModule.inventory),
   // The corn silage chain (Package 8): ensilings, checks at the silo, opening it.
   '/silage': (labelKey: 'outboxSilage', moduleCode: FarmModule.feedNutrition),
+  // Equipment and its preventive maintenance (Package 9).
+  '/assets': (labelKey: 'outboxAsset', moduleCode: FarmModule.inventory),
+  '/meters': (labelKey: 'outboxMeterReading', moduleCode: FarmModule.inventory),
+  '/maintenance': (labelKey: 'outboxMaintenance', moduleCode: FarmModule.inventory),
   '/procurement/purchase-orders': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   '/procurement/supplier-items': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   // A mix or a correction sent to the manager (approval requests).

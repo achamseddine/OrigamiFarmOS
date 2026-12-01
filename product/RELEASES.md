@@ -1,5 +1,39 @@
 # Releases
 
+## v0.8.16 — Equipment: preventive maintenance by date and by meter, work orders, parts from the stock
+
+Master prompt Package 9 (database/ASSET-MAINTENANCE-SCHEMA.md, Pass 6C §3–§7; behavioural model §15; status in the schema's new §12). On the tablet and the web app (a new **Equipment** page), enforced by the server. Built on the existing farm assets and the stock ledger: the machine is an asset, its oil, filters and parts are stock.
+- **Meters:** engine hours, pump hours, km, kWh or cycles on any machine.
+  - A reading only goes up. One taken offline and synced late is placed at its own time and must fit between the readings around it.
+  - An old counter that goes back to zero is counted on from its rollover value.
+- **Maintenance plans** (the manager): every so many days, every so many hours or km, or **whichever comes first**, with instructions. The first due date and meter are set from when it was last done and from the latest reading.
+- **What is due:** each plan is *overdue*, *due*, *due soon* (within its warning days, or within 10% of its meter interval) or *up to date*, worst first.
+  - The managers are told once, the first time a plan becomes due (by a reading, or by the daily scan for plans due by date), never twice for the same service.
+- **Work orders** (`WO-000001`), preventive from a plan or a repair or an inspection, with a priority. A plan has at most one open work order.
+  - A machine can be taken out of service while it is worked on, and comes back into service when the work is done or cancelled (unless other open work still holds it).
+- **Parts** — oil, filters, spares, fuel — leave the stock by their own movement at the item's cost. More than there is is refused; the stock line is locked and re-read, so two work orders cannot both take the last filter. Feed, medicine and produce are not spare parts.
+  - A part recorded by mistake is **returned to stock** with a reason: its own movement back in, once; it stays on the work order marked *returned* and leaves its cost.
+- **Labour:** the farm's own mechanic or an outside garage, the hours and the cost. Work that was not priced is named as unpriced, never counted as free.
+  - An outside mechanic's priced work goes to **Expenses** once (category *repairs*), owed to them or *paid now*. The farm's own people are not an expense here.
+- **Assigned** (the manager): a work order given to someone becomes their task, on their Tasks and My Day; given to someone else, the same task moves; done or cancelled, the task closes.
+- **Any machine:** the feed mixer and the crusher, pumps and sprinklers, the generator and the solar inverter, the milking machine and the cooling tank, greenhouse equipment, tractors and vehicles. Readings are entered by people: nothing here reads a BMS or an IoT feed.
+- **Completed:** what was done, the downtime, and the meter now. The plan's next due is set from the completion date and that reading (an oil change at 1,458 h every 250 h is next due at 1,708 h).
+- **Cancelled** with a reason: it stays on file, and the parts it used stay used.
+- **Each machine's history:** its meters, its plans, every work order with its parts, labour and cost, and the totals (services done, cost, downtime).
+- **The acceptance case** (test): a Massey Ferguson tractor at 1,200 engine hours, oil and filter every 250 h or 180 days.
+  - At 1,440 h it is due soon; at 1,455 h it is due and the managers are told.
+  - Work order WO-000001 takes it out of service; 15 L of oil (USD 90) and a filter (USD 25) leave the stock; the farm's mechanic works 2 h (USD 20) and an outside garage 1 h (USD 30).
+  - Completed at 1,458 h after 180 minutes down: USD 165, next due at 1,708 h or in 180 days, the tractor back in service.
+- **Who:** whoever may change the farm's assets (Inventory create or edit, Feed create) records readings and the work; the plans are the manager's (Inventory or Feed approval). Another farm sees nothing.
+- Server: **migration `f1b3d5a7c9e2`** (after `e3f5a7c9b1d4`).
+  - Tables `asset_meters`, `asset_meter_readings`, `maintenance_plans`, `maintenance_work_orders`, `maintenance_parts`, `maintenance_labour`.
+  - Endpoints: `POST /assets/{id}/meters`; `POST /meters/{id}/readings`; `GET/POST /maintenance/plans`; `GET /maintenance/due`; `GET /maintenance/parts`; `GET/POST /maintenance/work-orders`, `GET …/{id}`, `POST …/{id}/start | parts | labour | assign | complete | cancel`, `POST …/{id}/parts/{part}/return`; `GET /assets/{id}/maintenance`.
+  - A daily scheduled scan, `maintenance_due_scan`, and the notification route `maintenance_due` (managers and owners by default).
+  - Events: `asset_meter_added`, `meter_reading_recorded`, `maintenance_plan_created`, `maintenance_due`, `work_order_created`, `maintenance_started`, `maintenance_part_used`, `maintenance_part_returned`, `maintenance_labour_recorded`, `work_order_assigned`, `maintenance_completed`, `work_order_cancelled`, `asset_out_of_service`, `asset_returned_to_service`.
+- Tests: backend +11 (`test_equipment_maintenance.py`) and the same on PostgreSQL 16 with two two-thread races — the last filter, and the same part returned from two tablets (`test_equipment_maintenance_pg.py`, in the PostgreSQL step of `scripts/verify-all.sh`); app +18 (`test/records/equipment_test.dart`).
+  - Found by the PostgreSQL run: a part's return pointed at its stock movement before the movement was written, which PostgreSQL's foreign key refuses (SQLite does not check it). The movement is now written first.
+- Not in this release: inspections and calibrations (§8), asset usage linked to field work (§9), maintenance cost allocated to cost centres, spare parts from a supplier lot (generic stock has no lots).
+
 ## v0.8.15 — Corn silage: from the field to the dairy herd, through one feed ledger
 
 Master prompt Package 8 (database/HARVEST-SILAGE-SCHEMA.md, Pass 6B; PASS6-INTEGRITY "Silage example"; status in the schema's new §10). On the tablet and the web app (Feed → **Silage**), enforced by the server. Built on v0.8.14's crop cycles and the existing feed lots — there is no silage stock table.

@@ -30,6 +30,7 @@ MODEL_MODULES: tuple[str, ...] = (
     "app.domain.finance_models",    # exchange rates (USD / LBP)
     "app.domain.crop_models",        # crop cycles' work, inputs and irrigation (Package 7)
     "app.domain.silage_models",      # harvest lots, post-harvest transformations, silage batches and observations (Package 8)
+    "app.domain.maintenance_models", # asset meters and readings, maintenance plans, work orders, parts, labour (Package 9)
 )
 
 
