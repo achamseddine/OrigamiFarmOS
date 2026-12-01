@@ -1,5 +1,28 @@
 # Releases
 
+## v0.8.17 — Animal photos: from the camera or the gallery, checked and kept by the farm server
+
+Master prompt Package 10 (architecture/ADR-009-ANIMAL-PHOTOS.md). On the tablet and the web app (an animal's page → **Photos**), enforced by the server.
+- **Take a photo** with the tablet's camera, or choose one **from the gallery**; in a browser, its camera or a file. Taken at most 1,600 px.
+- **Checked by the farm server**, which does not trust the device:
+  - it must be a JPEG, PNG or WebP of at most 40 megapixels and 8 MB (a "decompression bomb" is refused);
+  - it is turned the right way up;
+  - **all of its metadata is dropped**, the GPS of the barn included;
+  - it is stored as a 1,600 px JPEG with a 320 px **thumbnail**, named by their SHA-256.
+- **Her main photo** shows wherever she is listed — the animal list, her page, the quick entry — through the app's existing photo slots. The first photo is the main one; another can be made the main one.
+- **Private to the farm:** a photo's address on the farm server is stable and serves it only to a signed-in person of the photo's farm who may see the animals (no sign-in: 401; another farm or a removed photo: 404). It is never a public media URL. The app sends its sign-in with each image. The farm's records hold a reference, never a device's file path, and the reference cannot be typed in by hand, so no one can point an animal at another farm's photo.
+- **Offline:** a photo taken with no network waits on the device (shown as *Waiting*) and is sent on the next sync, through the same outbox and idempotency key as every other record.
+- **Once:** a retry is stored once, and the same picture sent twice for the same animal is the same photo.
+- **Removed, not deleted:** removing a photo needs a reason. It stays on file and its links stop working; when it was the main photo, the newest other becomes it.
+- **Who:** whoever looks after the animals (Animals create or edit) takes, chooses and removes photos; Animals view sees them. Another farm sees nothing. Events and audit entries for each.
+- Server: **migration `a2c4e6f8b0d1`** (after `f1b3d5a7c9e2`) — table `animal_photos`.
+  - Endpoints: `POST /animals/{id}/photos` (base64 JSON); `GET /animals/{id}/photos`; `GET /animal-photos/{id}/file?size=thumb|full` (signed in); `POST /animal-photos/{id}/primary`; `POST /animal-photos/{id}/remove`.
+  - `photo_path` on animals is answered as the uploaded photo's thumbnail address; it can no longer be set to a photo reference by hand.
+  - Files under `FARMOS_MEDIA_DIR` (default `backend/media/`, not committed); **back it up with the database**.
+  - New dependencies (ADR-009): Pillow on the server, `image_picker` in the app.
+- Tests: backend +10 (`test_animal_photos.py`, with real images: a rotated photo carrying GPS, a PNG, a non-image, a decompression bomb, an oversize file) and the same on PostgreSQL 16 (`test_animal_photos_pg.py`); app +9 (`test/records/animal_photos_test.dart`).
+- Not in this release: photos of other records (fields, equipment, products); video; object storage; a retention policy for removed photos. **Not run:** the camera on a physical Android tablet (the permission prompt, the intent) and in a phone browser.
+
 ## v0.8.16 — Equipment: preventive maintenance by date and by meter, work orders, parts from the stock
 
 Master prompt Package 9 (database/ASSET-MAINTENANCE-SCHEMA.md, Pass 6C §3–§7; behavioural model §15; status in the schema's new §12). On the tablet and the web app (a new **Equipment** page), enforced by the server. Built on the existing farm assets and the stock ledger: the machine is an asset, its oil, filters and parts are stock.

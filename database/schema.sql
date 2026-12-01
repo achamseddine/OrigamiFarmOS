@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 162 tables, 69 secondary indexes.
+-- 163 tables, 71 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -1206,6 +1206,40 @@ CREATE TABLE animal_identifiers (
 );
 CREATE INDEX ix_animal_identifiers_animal ON animal_identifiers (animal_id);
 CREATE INDEX ix_animal_identifiers_lookup ON animal_identifiers (identifier_type, identifier_value);
+
+CREATE TABLE animal_photos (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    animal_id VARCHAR(36) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    is_primary BOOLEAN NOT NULL,
+    content_type VARCHAR(40) NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    byte_size INTEGER NOT NULL,
+    sha256 VARCHAR(64) NOT NULL,
+    storage_key VARCHAR(300) NOT NULL,
+    thumb_key VARCHAR(300) NOT NULL,
+    thumb_width INTEGER NOT NULL,
+    thumb_height INTEGER NOT NULL,
+    original_sha256 VARCHAR(64) NOT NULL,
+    original_content_type VARCHAR(40) NOT NULL,
+    original_byte_size INTEGER NOT NULL,
+    taken_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    caption TEXT,
+    uploaded_by VARCHAR(36),
+    uploaded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    removed_at TIMESTAMP WITH TIME ZONE,
+    removed_by VARCHAR(36),
+    remove_reason TEXT,
+    PRIMARY KEY (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(animal_id) REFERENCES animals (id),
+    FOREIGN KEY(uploaded_by) REFERENCES users (id),
+    FOREIGN KEY(removed_by) REFERENCES users (id)
+);
+CREATE INDEX ix_animal_photos_animal ON animal_photos (animal_id, status);
+CREATE INDEX ix_animal_photos_original_sha256 ON animal_photos (original_sha256);
 
 CREATE TABLE animal_relationships (
     id VARCHAR(36) NOT NULL,

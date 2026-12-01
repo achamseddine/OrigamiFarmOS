@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:farmos/api/api_client.dart';
+import 'package:farmos/data/local/local_store.dart' show kPendingFlag;
 import 'package:farmos/app/app_navigator.dart';
 import 'package:farmos/auth/session_controller.dart';
 import 'package:farmos/core/theme/theme.dart';
@@ -17,6 +18,7 @@ import 'package:farmos/providers/approvals_provider.dart';
 import 'package:farmos/providers/purchase_orders_provider.dart';
 import 'package:farmos/providers/silage_provider.dart';
 import 'package:farmos/providers/maintenance_provider.dart';
+import 'package:farmos/providers/animal_photos_provider.dart';
 import 'package:farmos/app/update/app_update_provider.dart';
 import 'package:farmos/providers/finance_provider.dart';
 import 'package:farmos/providers/milk_sales_provider.dart';
@@ -71,6 +73,10 @@ class SnapshotApi extends ApiClient {
   /// same-fact check (backend app/core/duplicates.py).
   final Map<String, String> possibleDuplicates = {};
 
+  /// Writes answered as the tablet's outbox answers them with no network:
+  /// queued, with a local id (the photo taken in the barn, Package 10).
+  bool offline = false;
+
   /// Paths answered like the server's feeding-round question
   /// (`feeding_overlap`): recorded once resent with
   /// `confirm_additional_feeding` and a reason (backend screen_feeding).
@@ -94,6 +100,7 @@ class SnapshotApi extends ApiClient {
       throw refusal;
     }
     writes.add((method, path, body));
+    if (offline) return <String, dynamic>{'queued': true, kPendingFlag: true, 'id': 'local-${writes.length}'};
     return <String, dynamic>{'id': 'local-${writes.length}', if (body is Map) ...body.cast<String, dynamic>()};
   }
 }
@@ -146,6 +153,7 @@ class SnapshotFarm {
         ChangeNotifierProvider(create: (_) => PurchaseOrdersProvider(apiClient: api)),
         ChangeNotifierProvider(create: (_) => SilageProvider(apiClient: api)),
         ChangeNotifierProvider(create: (_) => MaintenanceProvider(apiClient: api)),
+        ChangeNotifierProvider(create: (_) => AnimalPhotosProvider(apiClient: api)),
         ChangeNotifierProvider(lazy: false, create: (_) => MilkSalesProvider(apiClient: api)..load()),
         ChangeNotifierProvider(lazy: false, create: (_) => FinanceProvider(apiClient: api)),
         // Never asks the network in a test; a test that needs an update injects one.

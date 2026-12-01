@@ -31,6 +31,7 @@ from app.api.v1 import (
     procurement,
     silage,
     maintenance,
+    animal_photos,
     modules,
     mouneh,
     notifications,
@@ -153,6 +154,7 @@ app.include_router(health_cases.router, prefix=api_prefix)
 app.include_router(procurement.router, prefix=api_prefix)
 app.include_router(silage.router, prefix=api_prefix)
 app.include_router(maintenance.router, prefix=api_prefix)
+app.include_router(animal_photos.router, prefix=api_prefix)
 app.include_router(approvals.router, prefix=api_prefix)
 app.include_router(platform.router, prefix=api_prefix)
 

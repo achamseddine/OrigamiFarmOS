@@ -40,3 +40,6 @@ database/migrations/**/*.pyc
 
 # General
 .DS_Store
+
+# Uploaded photos (ADR-009): FARMOS_MEDIA_DIR defaults to backend/media/ — farm data, never committed.
+backend/media/

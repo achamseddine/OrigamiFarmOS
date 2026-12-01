@@ -93,8 +93,9 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
   # people taking the last fertiliser or selling the last produce at once.
   # v0.8.15 (Package 8): the corn silage chain, and two ensilings of the last forage.
   # v0.8.16 (Package 9): equipment maintenance, and two work orders taking the last filter.
-  step "crop cycles, silage and equipment on PostgreSQL" bash -c \
-    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py tests/test_silage_chain_pg.py tests/test_equipment_maintenance_pg.py"
+  # v0.8.17 (Package 10): animal photos, checked and stored by the server.
+  step "crop cycles, silage, equipment and photos on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py tests/test_silage_chain_pg.py tests/test_equipment_maintenance_pg.py tests/test_animal_photos_pg.py"
 fi
 
 # --- 2. The app: tablet and web from one codebase --------------------------
