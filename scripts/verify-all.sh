@@ -91,8 +91,9 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_mouneh_revenue_pg.py tests/test_purchase_payables_pg.py tests/test_procurement_orders_pg.py"
   # v0.8.14 (Package 7): a crop cycle from planting to its margin, and two
   # people taking the last fertiliser or selling the last produce at once.
-  step "crop cycles on PostgreSQL" bash -c \
-    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py"
+  # v0.8.15 (Package 8): the corn silage chain, and two ensilings of the last forage.
+  step "crop cycles and silage on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py tests/test_silage_chain_pg.py"
 fi
 
 # --- 2. The app: tablet and web from one codebase --------------------------

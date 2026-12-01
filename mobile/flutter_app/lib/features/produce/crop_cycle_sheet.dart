@@ -15,7 +15,7 @@ import '../../providers/feed_provider.dart';
 import '../../providers/production_provider.dart';
 
 /// The work done on a crop (master prompt Package 7; CROPS-SCHEMA §5).
-const List<String> kCropOperationTypes = ['plant', 'fertilize', 'spray', 'weed', 'prune', 'irrigate', 'harvest_prep', 'other'];
+const List<String> kCropOperationTypes = ['plant', 'fertilize', 'spray', 'weed', 'prune', 'irrigate', 'harvest_prep', 'chop', 'other'];
 const List<String> kWaterSources = ['well', 'network', 'canal', 'rain_tank'];
 
 /// The four parts of a crop cycle's workplace.

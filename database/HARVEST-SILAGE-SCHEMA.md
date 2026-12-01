@@ -116,3 +116,17 @@ HarvestRecorded, HarvestLotCreated, PostHarvestTransformationStarted, SilageEnsi
 
 ## 9. Acceptance
 Harvest quantity enters inventory exactly once; multiple harvest lots may feed one silage batch; actual transformation input/output quantities are retained; silage losses can be reconciled; resulting feed uses normal feed-policy/inventory controls; field-to-animal traceability is possible.
+
+## 10. Implementation status (v0.8.15, master prompt Package 8)
+On the tables already in use, without a second stock:
+- **harvest_event** (§1): the existing `harvest_records` (with `crop_planting_id`, `waste_qty`, `loss_reason`, `destination = feed`). Moisture is kept on the harvest lot's feed lot.
+- **harvest_lot** (§2): `harvest_lots` — the harvest record, the **feed lot** it posted (one per lot, unique), its inventory item, quantity, the production movement, grade and disposition. The inventory lot of the design is the feed lot (`feed_lots`): farm-produced feed converges there before feeding (FEED-SCHEMA).
+- **post_harvest_transformation / input** (§3): `post_harvest_transformations` (code unique per farm, `SIL-YYYY-NNN`; output product, item and lot; input and output quantities) and `post_harvest_inputs` (lot, quantity, cost, consumption movement).
+- **silage_batch** (§4): `silage_batches`, with `ready_at` and `min_fermentation_days` (the output lot is quarantined until the silo is opened), `opened_early_reason`.
+- **silage_observation** (§5): `silage_observations`; a lab analysis is a nutrient profile of the silage lot.
+- **Feed convergence** (§6): the output is a farm-produced feed product (`ration_type = silage`); feeding events consume its lot through the feed ledger and usage policy.
+- **Traceability** (§7): `GET /silage/batches/{id}/trace` — fields, crop cycles and harvest lots in; animals and groups fed.
+- **Mass balance** (PASS6-INTEGRITY): input lots, output, process loss, fed, count adjustments and on hand, read from the ledger.
+- **Costs:** a harvest lot carries the crop cycle's known costs not yet carried by an earlier harvest of it; an unknown cost leaves the lot unpriced. The silage lot's cost is its inputs' cost over the quantity put in.
+- **Not yet:** a batch filled over several days as separate fills; silo capacity; lab evidence linked to observations; post-harvest transformations other than ensiling.
+

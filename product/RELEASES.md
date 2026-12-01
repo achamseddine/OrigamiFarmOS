@@ -1,5 +1,36 @@
 # Releases
 
+## v0.8.15 — Corn silage: from the field to the dairy herd, through one feed ledger
+
+Master prompt Package 8 (database/HARVEST-SILAGE-SCHEMA.md, Pass 6B; PASS6-INTEGRITY "Silage example"; status in the schema's new §10). On the tablet and the web app (Feed → **Silage**), enforced by the server. Built on v0.8.14's crop cycles and the existing feed lots — there is no silage stock table.
+- **The harvest for the silo.** A crop cycle's harvest taken in as the farm's own feed (*Harvest for the silo*):
+  - its harvest record (what was harvested, what was lost and why, the moisture) and **one harvest lot**: a farm-produced feed lot of the forage (*Chopped corn*), posted once through the feed ledger and never also into the produce stock;
+  - the lot **carries the cycle's known costs** not yet carried by an earlier harvest of it (a second cut carries only what was spent since the first). When a cost of the cycle is not known, the lot has no price and says why, never a price of zero;
+  - chopping at harvest is work on the cycle (*Chopping*), its cost carried into the lot.
+- **Ensiling** (*Ensile*): the lots that went in (the forage, an inoculant…) each leave stock by their own movement — too little in one refuses it all, nothing moves — into a silo (a farm location, named once).
+  - The silage comes in as one lot coded like the ensiling (`SIL-2026-001`), for what was actually put in — **never more than went in** — at the cost of what went in.
+  - It is **held while it ferments** (on hand, not available to feed) until the silo is opened; the days it needs (21 by default) give its ready date.
+  - The loss in the silo (what went in less what was put in) is kept, never hidden by changing the harvest.
+- **Checks at the silo:** temperature, pH, dry matter, density, smell, mould, what it looks like — numbers checked for sense; a pH above 4.5, a hot face, mould or a bad smell shows as an alert (a manager decides; nothing is blocked on it).
+- **Opening the silo** releases the silage for feeding. Before its ready date, only someone with Feed approval opens it, saying why (kept on the batch).
+- **Fed like any other feed:** feeding events take the silage lot through the same ledger, feed-usage policy and stock controls.
+- **What is left, from the ledger:** in, ensiled, loss in the silo (kg and %), fed, the shrink found at stock counts, on hand.
+- **Traced both ways:** back to the fields, crop cycles and harvest lots that went in; forward to every animal or group fed the silage, and how much.
+- A crop cycle grown for feed shows on its margin what went into the feed stock and the cost it carried there.
+- **The acceptance case** (test): an 8-dunum corn field (seed USD 200, urea USD 320, labour USD 140, pumping USD 60 = USD 720).
+  - 40,000 kg harvested, 400 kg left in the field: 39,600 kg of chopped corn into the feed stock at USD 720.
+  - Ensiled with 2 kg of inoculant (USD 60) into Bunker 1: 38,000 kg of silage (loss in the silo 1,602 kg, 4.05%) at USD 780, held 21 days; feeding it before then is refused.
+  - Checks pH 3.9, 24 °C, dry matter 33.5%, smell good. Opened; 500 kg fed to the dairy herd; a count finds 200 kg of shrink.
+  - Left: 37,300 kg. Traced to the corn field and its cycle, and to the herd.
+- **Who:** the field or feed team records the harvest for the silo; the feed team ensiles, checks and opens a ready silo; opening early needs Feed approval. Another farm sees nothing.
+- **Concurrency:** two people ensiling the last forage at once — one is refused (the lot's row lock); two naming the same new silage at once share one product instead of the second failing.
+- Server: **migration `e3f5a7c9b1d4`** (after `d9b1c3e5f7a2`).
+  - Tables `harvest_lots`, `post_harvest_transformations`, `post_harvest_inputs`, `silage_batches`, `silage_observations` (Pass 6B §2–§5).
+  - Endpoints: `POST /crop-plantings/{id}/feed-harvests`; `GET /silage/forage-lots`, `GET /silage/silos`; `GET/POST /silage/batches`; `GET /silage/batches/{id}`; `POST …/observations`; `POST …/open`; `GET …/trace`.
+  - Events: `harvest_recorded`, `harvest_lot_created`, `post_harvest_transformation_started`, `silage_ensiled`, `silage_batch_completed`, `silage_observation_recorded`, `silage_opened`, `farm_produced_feed_lot_released`.
+- Tests: backend +10 (`test_silage_chain.py`) and the same on PostgreSQL 16 with a two-thread ensiling race (`test_silage_chain_pg.py`, a new step in `scripts/verify-all.sh`); app +13 (`test/records/silage_test.dart`).
+- Not in this release: a lab analysis attached to the silage (it can be entered as a nutrient profile of the lot); several fills of one bunker on different days as one batch; a silo's capacity.
+
 ## v0.8.14 — Crop cycles: a greenhouse from planting to its actual margin
 
 Master prompt Package 7 (database/CROPS-SCHEMA.md §2, §4–§6, §8; status in its new §11). On the tablet and the web app (Produce & Harvest → a field's **Manage cycle**), enforced by the server. Built on the existing fields, crops, plantings, harvests, stock and Sales & Finance — no second crop or stock model.

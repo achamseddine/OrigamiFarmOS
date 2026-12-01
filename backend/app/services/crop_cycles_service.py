@@ -291,6 +291,20 @@ def margin(db: Session, cycle: models.CropPlanting) -> dict:
     crop = db.get(models.Crop, cycle.crop_id)
     field = db.get(models.Field, cycle.field_id)
     item = produce_item(db, cycle)
+    # Harvests taken in as the farm's own feed (Package 8): what went into the
+    # feed stock and the cycle's costs it carried there (not revenue).
+    from app.domain import feed_models as fm
+    from app.domain import silage_models as sm
+
+    fed_rows = db.execute(select(sm.HarvestLot.quantity, sm.HarvestLot.unit, fm.FeedLot.unit_cost)
+                          .join(fm.FeedLot, fm.FeedLot.id == sm.HarvestLot.feed_lot_id)
+                          .join(models.HarvestRecord, models.HarvestRecord.id == sm.HarvestLot.harvest_record_id)
+                          .where(models.HarvestRecord.crop_planting_id == cycle.id)).all()
+    to_feed = None
+    if fed_rows:
+        to_feed = {"quantity": round(sum(q for q, _u, _c in fed_rows), 3), "unit": fed_rows[0][1], "lots": len(fed_rows),
+                   "carried_cost": round(sum(q * c for q, _u, c in fed_rows if c is not None), 2),
+                   "carried_cost_complete": all(c is not None for _q, _u, c in fed_rows)}
     return {
         "crop_cycle_id": cycle.id, "cycle_code": cycle.cycle_code, "crop": crop.name if crop else None, "field": field.name if field else None,
         "unit_type": field.unit_type if field else None, "status": cycle.status,
@@ -307,6 +321,7 @@ def margin(db: Session, cycle: models.CropPlanting) -> dict:
         "margin": round(revenue - costs, 2),
         "cost_per_unit_harvested": round(costs / harvested, 4) if harvested > EPS else None,
         "unknown": unknown, "unpriced_inputs": unpriced_inputs,
+        "production_purpose": cycle.production_purpose, "to_feed_stock": to_feed,
     }
 
 
