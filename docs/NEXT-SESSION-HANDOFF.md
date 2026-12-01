@@ -6,6 +6,17 @@ Integrated release **v0.8.20**: PRs #34–#43 merged through `claude/release-int
 `build-apk.yml` / `build-web.yml` on push to that branch (see the GitHub pre-releases `tablet-v0.8.20-build-*` and
 `web-v0.8.20-build-*`). The migration merge revision is `e5a7c9b1d3f6`.
 
+Final state, checked 2026-12-01:
+- Release commit: `d6422513db131021f8b909f81210ee9ebc6ff14d` (merge of PR #44, merged by the repository owner).
+- APK: https://github.com/achamseddine/OrigamiFarmOS/releases/download/tablet-v0.8.20-build-105/app-release.apk
+- Web zip: https://github.com/achamseddine/OrigamiFarmOS/releases/download/web-v0.8.20-build-34/origami-farmos-web.zip
+- Actions on that commit, all green: Backend tests (run 46125221204), Build tablet APK (46125221153),
+  Build web app (46125221126). PR #44's head `dc149cf`: backend `test` and app `analyze-and-test` green.
+- Two integration fixes in `dc149cf`: `python -m app.seed` now creates every table from `app.domain.registry`
+  (it missed the Package 7 and 11–13 tables), and the offline-milk clearance tests count only the held records
+  tablet A's write adds (the demo cow's own recent milking is correctly held as well). No milk-safety rule changed.
+- Both builds are pre-releases. Not production-ready; not deployed to any farm database.
+
 ## Not released: work that exists, unmerged
 | Package | Branch | State |
 |---|---|---|
