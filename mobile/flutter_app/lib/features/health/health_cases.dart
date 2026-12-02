@@ -17,6 +17,7 @@ import '../../providers/animals_provider.dart';
 import '../../providers/health_records_provider.dart';
 import '../../providers/livestock_provider.dart';
 import '../animals/animal_digital_twin_screen.dart';
+import '../animals/documents_card.dart';
 import '../animals/animal_status_screen.dart' show registrySearchMatches;
 import '../feed/feed_workspace_screen.dart' show feedDate;
 
@@ -468,6 +469,8 @@ class _CaseSheetState extends State<_CaseSheet> {
                       ),
                   ]),
           ),
+          // Vision gap W7: the vet's report and the lab's, with the case.
+          if (!c.pending) DocumentsCard(entityType: 'health_case', entityId: c.id, moduleCode: FarmModule.animalHealth),
           if (c.treatments.isNotEmpty) ...[
             const SizedBox(height: FarmSpacing.md),
             SectionCard(
