@@ -82,6 +82,22 @@ void main() {
       expect(find.textContaining('Sold 120 L'), findsOneWidget);
     });
 
+    testWidgets("the tank's lab test: the results are sent for the server to judge", (tester) async {
+      final farm = await open(tester, const MilkProductionScreen());
+      await tester.tap(find.byKey(const ValueKey('tank-test')));
+      await settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('tank-scc')), '450000');
+      await tester.enterText(find.byKey(const ValueKey('tank-tbc')), '35000');
+      await tester.tap(find.byKey(const ValueKey('tank-test-save')));
+      await settle(tester);
+      final sent = body(farm, '/lab/samples');
+      expect(sent['sample_type'], 'milk_tank');
+      expect(sent['results'], [
+        {'analyte_code': 'SCC', 'value': 450000},
+        {'analyte_code': 'TBC', 'value': 35000},
+      ]);
+    });
+
     testWidgets('no litres or no price is said, not sent', (tester) async {
       final farm = await open(tester, const MilkProductionScreen());
       await tester.tap(find.byKey(const ValueKey('sell-milk')));

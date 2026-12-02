@@ -10,6 +10,7 @@ import '../../core/widgets/form_dialog.dart';
 import '../../core/widgets/section_card.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../core/widgets/ux_blocks.dart';
+import '../../domain/entities/access.dart' show FarmModule;
 import '../../domain/entities/milk_sales.dart';
 import '../../providers/access_provider.dart';
 import '../../providers/milk_sales_provider.dart';
@@ -366,6 +367,13 @@ class MilkTankCard extends StatelessWidget {
                 icon: const Icon(Icons.sell_outlined, size: 18),
                 label: Text(context.t('msSellMilk')),
               ),
+            if (access.canCreate(FarmModule.milkProduction))
+              OutlinedButton.icon(
+                key: const ValueKey('tank-test'),
+                onPressed: () => showTankTestDialog(context),
+                icon: const Icon(Icons.science_outlined, size: 18),
+                label: Text(context.t('labTankTest')),
+              ),
             if (access.canAdjustMilkTank)
               OutlinedButton.icon(
                 key: const ValueKey('count-tank'),
@@ -466,4 +474,62 @@ class _SaleRow extends StatelessWidget {
       ]),
     );
   }
+}
+
+
+/// The tank's lab test (vision gap W5): the server judges each result
+/// against the raw-milk limits and raises an item when one is over.
+Future<void> showTankTestDialog(BuildContext context) async {
+  final scc = TextEditingController(), tbc = TextEditingController(), fat = TextEditingController(), protein = TextEditingController();
+  final lab = TextEditingController();
+  String? residue;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setLocal) => AlertDialog(
+        title: Text(dialogContext.t('labTankTest')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(key: const ValueKey('tank-scc'), controller: scc, keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: dialogContext.t('labScc'), suffixText: 'cells/mL')),
+            TextField(key: const ValueKey('tank-tbc'), controller: tbc, keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: dialogContext.t('labTbc'), suffixText: 'cfu/mL')),
+            TextField(controller: fat, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: dialogContext.t('labFat'), suffixText: '%')),
+            TextField(controller: protein, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: dialogContext.t('labProtein'), suffixText: '%')),
+            DropdownButtonFormField<String?>(
+              value: residue,
+              decoration: InputDecoration(labelText: dialogContext.t('labResidue')),
+              items: [
+                DropdownMenuItem(value: null, child: Text(dialogContext.t('labNotTested'))),
+                DropdownMenuItem(value: 'negative', child: Text(dialogContext.t('labNegative'))),
+                DropdownMenuItem(value: 'positive', child: Text(dialogContext.t('labPositive'))),
+              ],
+              onChanged: (v) => setLocal(() => residue = v),
+            ),
+            TextField(controller: lab, decoration: InputDecoration(labelText: dialogContext.t('labLab'))),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.t('cancel'))),
+          FilledButton(key: const ValueKey('tank-test-save'), onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(dialogContext.t('save'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final results = <Map<String, dynamic>>[
+    if (parseLocalizedDouble(scc.text) case final v?) {'analyte_code': 'SCC', 'value': v},
+    if (parseLocalizedDouble(tbc.text) case final v?) {'analyte_code': 'TBC', 'value': v},
+    if (parseLocalizedDouble(fat.text) case final v?) {'analyte_code': 'FAT', 'value': v},
+    if (parseLocalizedDouble(protein.text) case final v?) {'analyte_code': 'PROTEIN', 'value': v},
+    if (residue != null) {'analyte_code': 'RESIDUE', 'qualitative': residue},
+  ];
+  if (results.isEmpty) return;
+  final result = await context.read<MilkSalesProvider>().recordTankTest(sampledAt: DateTime.now(), lab: lab.text, results: results);
+  if (!context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+    content: Text(result.success ? context.t(result.queued ? 'priorityActionQueued' : 'priorityActionSaved') : (result.error ?? 'Could not save')),
+  ));
 }
