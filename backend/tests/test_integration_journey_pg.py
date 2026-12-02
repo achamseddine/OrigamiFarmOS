@@ -147,9 +147,16 @@ def test_one_farm_from_the_supplier_to_the_cow_the_ration_the_repair_and_the_pho
     # 3. Bella fed 20 kg of the mix and milked; her week's profitability counts that feed.
     now = datetime.now(timezone.utc) - timedelta(minutes=5)
     out_product = session.scalar(select(fm.FeedLot.feed_product_id).where(fm.FeedLot.id == out_lot))
-    _ok(client.post(f"{API}/feeding-events", headers=h, json={
-        "subject_type": "animal", "subject_id": BELLA, "event_type": "delivered", "occurred_at": now.isoformat(),
-        "components": [{"feed_product_id": out_product, "quantity_offered": 20, "lot_id": out_lot}]}))
+    feeding = {"subject_type": "animal", "subject_id": BELLA, "event_type": "delivered", "occurred_at": now.isoformat(),
+               "components": [{"feed_product_id": out_product, "quantity_offered": 20, "lot_id": out_lot}]}
+    r = client.post(f"{API}/feeding-events", headers=h, json=feeding)
+    # Bella is one of the Dairy Herd, which the demo farm feeds its ration at 08:00. Within an hour of that round
+    # the server asks whether this is extra feed (I-12); it is, and the person recording it says so.
+    if r.status_code == 409:
+        assert r.json()["code"] == "feeding_overlap", r.text
+        r = client.post(f"{API}/feeding-events", headers=h, json={**feeding, "confirm_additional_feeding": True,
+                                                                    "additional_feeding_reason": "Extra mix for Bella on top of the herd's ration"})
+    _ok(r)
     for session_name in ("morning", "evening"):
         session.add(models.MilkRecord(id=new_id(), animal_id=BELLA, session=session_name, liters=12.0, destination="stored",
                                       recorded_at=now - timedelta(hours=1 if session_name == "evening" else 10), recorded_by="user-worker-1"))

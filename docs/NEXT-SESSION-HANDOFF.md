@@ -50,7 +50,15 @@
 - **GitHub Actions on the merge commit `52db364`:**
   - Build tablet APK: passed (run 46818984737);
   - Build web app: the `build` job passed, the `pages` job failed (run 46818984764);
-  - Backend tests: run 46818984793; see the final report.
+  - Backend tests: run 46818984793 **failed**: 1019 passed, 1 failed.
+    - The failure was a time-of-day bug in the journey test (`test_integration_journey_pg.py`), not a regression.
+    - It fed Bella "now". When that is within an hour of the demo farm's 08:00 Dairy Herd round (the run was near
+      08:00 Beirut), the server's group/individual overlap guard (I-12) correctly asks for confirmation.
+    - The test now accepts that refusal, asserts it is `feeding_overlap`, and confirms the feeding as additional with
+      a reason, as a worker would. The guard is unchanged.
+    - Reproduced and then passing locally at 09:00 Beirut. The fix touches only the test, so the published APK and
+      web zip are unaffected.
+    - It was merged through the handoff PR, whose backend CI must pass first.
 
 ## Not validated (needs a person, a device or the farm)
 - **A physical Android tablet:**
