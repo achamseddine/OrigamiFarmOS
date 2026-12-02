@@ -14,7 +14,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Feed inventory, numbered mixes, lots | ✅ | Ledger-driven, traced. |
 | Nutrition assessment, least-cost drafts | 🟡 → ✅ (W2) | Drafts ignored the stock; now each says whether today's stock makes it, and can be limited to it. One-tap "mix this draft now" after approval is still to do. |
 | Feed performance (alert → action → outcome) | ✅ | Per monitor; measured outcome exists. |
-| Procurement from shortage | 🟡 | Reorder signals exist, supplier quotes exist; no one-tap "proposal": shortage → best quote → draft purchase order for approval. |
+| Procurement from shortage | 🟡 → ✅ (W3) | Shortage → quotes compared (lead time vs stock-out, minimum order) → one-tap draft order; covered shortages stop alerting. |
 | Per-cow production anomaly | 🟡 | The recommendation engine sees milk change; it does not join feed lot, health and reproduction into one evidence list with confidence for the cow. |
 | Health: protocols, emergency, pharmacy | ✅ | Vet-approved protocols, dose rules, stock checks, reassessments. |
 | Reproduction reminders | 🟡 → ✅ (W1) | Dates were on the animal's page only; now in the feed: check due, birth due, dry-off, heat watch. |
@@ -29,7 +29,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
 2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
-3. **W3 Procurement proposal from a shortage.** Reorder signal → quotes compared → draft purchase order, approval in the feed.
+3. **W3 Procurement proposal from a shortage.** Done (this branch).
 4. **W4 Per-cow milk drop investigation.** One evidence list (feed lots and mixes, health, reproduction, peers) with confidence and
    practical next actions, opened from the feed.
 5. **W5 Lab and quality.** Milk quality tests and feed analyses linked to lots, animals and the nutrition model.
@@ -63,3 +63,16 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 - **Connected:** feed inventory ledger, least-cost solver, nutrition requirements; the run keeps the stock it was solved against.
 - **Tested:** `tests/test_least_cost_stock.py` (6); least-cost and nutrition suites unchanged (20); Flutter `least_cost_test.dart` (7).
 - **Still incomplete:** stock arriving on open purchase orders is not counted; no one-tap mix from an approved draft.
+
+### W3 — From a shortage to a purchase order (branch `claude/gifted-davinci-mu9fjj`)
+- **Farm problem:** the reorder alert said "buy layer feed" but the manager still had to compare suppliers, size the order and
+  type the purchase order; an order already placed kept the alert ringing.
+- **The user can now:** open a reorder alert → "Order from the best supplier…" → see supplier, quantity, cost, lead time and why →
+  one tap drafts the purchase order, approved like any order (EN/AR). `GET /procurement/proposals` lists every shortage.
+- **Origami detects:** what is already on order (open lines less accepted deliveries) and subtracts it; each quote's quantity raised
+  to the supplier's minimum, USD cost at today's rate, whether it arrives before the stock runs out; recommends the cheapest that
+  arrives in time (or says none does). No quote → "no quote", never a guessed price. A shortage fully on order leaves the feed.
+- **Connected:** feed forecast/reorder, supplier quotes, purchase orders and their approval, receipts, Today's Priorities.
+- **Tested:** `tests/test_procurement_proposals.py` (4); feeding, procurement and recommendation suites unchanged (78); Flutter (4).
+- **Still incomplete:** proposals cover feed items only (not spare parts or medicine); no grouping of several shortages into one
+  order per supplier.

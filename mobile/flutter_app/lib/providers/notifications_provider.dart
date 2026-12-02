@@ -86,6 +86,24 @@ class NotificationsProvider extends ChangeNotifier {
     return result;
   }
 
+  /// The purchase proposal for a feed running short: what is on order, each
+  /// supplier's quote for the rest, and the one recommended (or why none).
+  Future<Map<String, dynamic>?> purchaseProposal(String feedProductId) async {
+    final rows = await _api.get('/procurement/proposals') as List;
+    for (final r in rows) {
+      if ((r as Map)['feed_product_id'] == feedProductId) return Map<String, dynamic>.from(r);
+    }
+    return null;
+  }
+
+  /// The proposal as a draft purchase order, approved like any order.
+  Future<WriteResult> orderFromProposal(String feedProductId, {String? supplierId}) async {
+    final result = await _api.write(() => _api.post('/procurement/proposals/${Uri.encodeComponent(feedProductId)}/order',
+        body: {'supplier_id': ?supplierId}));
+    if (result.success && !result.queued) await load();
+    return result;
+  }
+
   /// The last days' actions and whether they worked (resolved / still_open).
   Future<List<Map<String, dynamic>>> handled({int days = 7}) async {
     final rows = await _api.get('/priorities/handled', query: {'days': '$days'});

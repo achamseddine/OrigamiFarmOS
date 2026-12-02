@@ -231,10 +231,16 @@ def reorder_signals(db: Session, farm_id: str) -> list:
     suppressed while a replenishment task covers it."""
     from app.services.signals_service import Signal  # local import: signals imports this module
 
+    from app.services import procurement_proposal_service as proposals  # local import: it imports this module
+
     signals = []
     for r in reorder_recommendations(db, farm_id):
         if r["covered_by_task_id"]:
             continue
+        product = db.get(fm.FeedProduct, r["feed_product_id"])
+        oo = proposals.on_order(db, product) if product is not None else {"quantity": 0.0, "orders": []}
+        if oo["quantity"] > 0 and oo["quantity"] >= float(r["suggested_reorder_quantity"] or 0):
+            continue  # ordered already: the order's own approval and delivery carry it now
         unit = uom.describe(r["unit"])
         when = r["projected_stockout_at"]
         title = f"Reorder {r['name']}" if r["status"] == "reorder" else f"Stockout risk: {r['name']}"
@@ -251,11 +257,14 @@ def reorder_signals(db: Session, farm_id: str) -> list:
             parts.append(f"suggest {r['suggested_reorder_quantity']:.0f} {unit}")
         if r["programs_affected"]:
             parts.append("affects " + ", ".join(r["programs_affected"]))
+        if oo["quantity"] > 0:
+            parts.append(f"{oo['quantity']:.0f} {unit} on order ({', '.join(o['po_no'] for o in oo['orders'])})")
         signals.append(Signal(
             source_type="feed_reorder", source_id=r["feed_product_id"], module_code=perms.FEED_NUTRITION,
             notification_type="feed_reorder_required", title=title, description=" · ".join(parts), priority=r["priority"],
             entity_type="feed_product", entity_id=r["feed_product_id"],
-            metadata={k: r[k] for k in ("available", "reserved", "daily_demand", "days_of_cover", "lead_time_days", "suggested_reorder_quantity", "programs_affected", "status")},
+            metadata={**{k: r[k] for k in ("available", "reserved", "daily_demand", "days_of_cover", "lead_time_days", "suggested_reorder_quantity", "programs_affected", "status")},
+                      "on_order": oo["quantity"], "proposal": f"/procurement/proposals/{r['feed_product_id']}/order"},
         ))
     return signals
 

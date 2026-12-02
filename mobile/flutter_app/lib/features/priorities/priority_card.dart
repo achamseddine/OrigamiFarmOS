@@ -185,6 +185,52 @@ class _ActionsMenu extends StatelessWidget {
     onChanged?.call();
   }
 
+  /// A feed running short: show the recommended supplier, quantity, cost
+  /// and why; confirmed, it becomes a draft order for approval.
+  Future<void> _order(BuildContext context) async {
+    final provider = context.read<NotificationsProvider>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Map<String, dynamic>? proposal;
+    try {
+      proposal = await provider.purchaseProposal(priority.entityId);
+    } catch (_) {
+      proposal = null;
+    }
+    if (!context.mounted) return;
+    final best = (proposal?['recommended'] as Map?)?.cast<String, dynamic>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.t('proposalTitle')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (best != null) ...[
+            Text('${best['supplier_name']}', style: FarmTypography.textTheme.titleSmall),
+            Text('${best['quantity']} ${best['unit'] ?? ''} · ${best['unit_price']} ${best['currency']}/${best['unit'] ?? ''}'
+                '${best['total_usd'] != null ? ' · USD ${best['total_usd']}' : ''}'),
+            if (best['lead_time_days'] != null) Text('${dialogContext.t('proposalLead')}: ${best['lead_time_days']} d'),
+          ],
+          const SizedBox(height: 8),
+          Text('${proposal?['why'] ?? dialogContext.t('proposalNone')}', style: FarmTypography.textTheme.bodySmall),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.t('cancel'))),
+          if (best != null)
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(dialogContext.t('proposalDraft'))),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final result = await provider.orderFromProposal(priority.entityId);
+    if (!context.mounted) return;
+    final po = result.data is Map ? (result.data as Map)['po_no'] : null;
+    messenger?.showSnackBar(SnackBar(
+      content: Text(result.success
+          ? (result.queued ? context.t('priorityActionQueued') : '${context.t('proposalDrafted')} ${po ?? ''}'.trim())
+          : (result.error ?? 'Could not save')),
+    ));
+    onChanged?.call();
+  }
+
   Future<String?> _askReason(BuildContext context) {
     final controller = TextEditingController();
     return showDialog<String>(
@@ -215,12 +261,15 @@ class _ActionsMenu extends StatelessWidget {
       tooltip: context.t('priorityActions'),
       icon: const Icon(Icons.more_vert, size: 20, color: FarmColors.muted),
       onSelected: (value) => switch (value) {
+        'order' => _order(context),
         'done' => _run(context, 'done'),
         'snooze4' => _run(context, 'snoozed', snoozeHours: 4),
         'snooze24' => _run(context, 'snoozed', snoozeHours: 24),
         _ => _run(context, 'dismissed'),
       },
       itemBuilder: (menuContext) => [
+        if (priority.sourceType == 'feed_reorder' && access.canCreate(priority.moduleCode))
+          PopupMenuItem(value: 'order', child: Text(menuContext.t('proposalOrder'))),
         PopupMenuItem(value: 'done', child: Text(menuContext.t('priorityDone'))),
         PopupMenuItem(value: 'snooze4', child: Text(menuContext.t('prioritySnooze4h'))),
         PopupMenuItem(value: 'snooze24', child: Text(menuContext.t('prioritySnoozeTomorrow'))),

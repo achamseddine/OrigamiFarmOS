@@ -19,6 +19,12 @@ class _RecordingApi extends ApiClient {
 
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    if (path == '/procurement/proposals') {
+      return [
+        {'feed_product_id': 'fp-layer-feed', 'status': 'ready', 'why': 'The cheapest quote that arrives before the stock runs out.',
+         'recommended': {'supplier_id': 'sup-near', 'supplier_name': 'Near Feeds', 'quantity': 900, 'unit': 'kg', 'total_usd': 450.0}},
+      ];
+    }
     if (path == '/priorities/handled') {
       return [
         {'item_id': 'held_milk:cow-744', 'action': 'done', 'outcome': 'resolved'},
@@ -66,5 +72,17 @@ void main() {
     expect(_item('held_milk:cow-744').stillOpenAfterAction, isFalse);
     final history = await NotificationsProvider(apiClient: _RecordingApi()).handled();
     expect(history.single['outcome'], 'resolved');
+  });
+
+  test('a feed running short: its proposal, then a draft order at the recommended supplier', () async {
+    final api = _RecordingApi();
+    final provider = NotificationsProvider(apiClient: api);
+    final p = await provider.purchaseProposal('fp-layer-feed');
+    expect((p!['recommended'] as Map)['supplier_name'], 'Near Feeds');
+    expect(await provider.purchaseProposal('fp-other'), isNull);
+    final result = await provider.orderFromProposal('fp-layer-feed');
+    expect(result.success, isTrue);
+    expect(api.posts.single.$1, '/procurement/proposals/fp-layer-feed/order');
+    expect(api.posts.single.$2, <String, dynamic>{});
   });
 }

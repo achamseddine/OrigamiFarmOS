@@ -10074,6 +10074,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/procurement/proposals:
+    get:
+      tags:
+      - procurement
+      summary: List Proposals
+      description: 'Every feed running short: what is on order already, each supplier''s
+
+        quote for the rest, and the one recommended with why.'
+      operationId: list_proposals_api_v1_procurement_proposals_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response List Proposals Api V1 Procurement Proposals Get
+      security:
+      - HTTPBearer: []
+  /api/v1/procurement/proposals/{feed_product_id}/order:
+    post:
+      tags:
+      - procurement
+      summary: Order From Proposal
+      description: 'The proposal as a draft purchase order (the recommended supplier, or
+
+        the one chosen); approved like any order. Once ordered, the same tap is
+
+        refused: the shortage is covered.'
+      operationId: order_from_proposal_api_v1_procurement_proposals__feed_product_id__order_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: feed_product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Feed Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalOrderIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Order From Proposal Api V1 Procurement Proposals  Feed Product Id  Order
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/procurement/purchase-orders/{order_id}:
     get:
       tags:
@@ -25871,6 +25935,27 @@ components:
       - components
       - rules
       title: ProgramVersionOut
+    ProposalOrderIn:
+      properties:
+        supplier_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Supplier Id
+        quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Quantity
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+      type: object
+      title: ProposalOrderIn
     ProtocolIn:
       properties:
         code:
