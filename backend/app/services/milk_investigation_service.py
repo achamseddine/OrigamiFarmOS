@@ -145,12 +145,23 @@ def investigate(db: Session, animal: models.Animal) -> dict:
                                                         hm.HealthCase.opened_at < end_hi)))
     treatments = list(db.scalars(select(models.Treatment).where(models.Treatment.entity_type == "animal", models.Treatment.entity_id == animal.id,
                                                                 models.Treatment.start_at >= lead_lo, models.Treatment.start_at < end_hi)))
-    if signs or cases or treatments:
-        ev = [f"{o.observation_type.replace('_', ' ')} on {farm_time.local_day(tz, o.observed_at).isoformat()}" for o in signs]
+    from app.domain import lab_models as lb
+    from app.services import lab_service
+
+    high_scc = []
+    for smp in db.scalars(select(lb.LabSample).where(lb.LabSample.farm_id == animal.farm_id, lb.LabSample.subject_type == "animal",
+                                                     lb.LabSample.subject_id == animal.id, lb.LabSample.status == "recorded",
+                                                     lb.LabSample.sampled_at >= lead_lo - timedelta(days=7), lb.LabSample.sampled_at < end_hi)):
+        for res in smp.results:
+            if lab_service.judge(smp.sample_type, res):
+                found = res.qualitative or f"{res.value:,.6g} {res.unit or ''}".strip()
+                high_scc.append(f"lab: {lab_service.ANALYTES[res.analyte_code]['name'].lower()} {found} on {farm_time.local_day(tz, smp.sampled_at).isoformat()}")
+    if signs or cases or treatments or high_scc:
+        ev = [f"{o.observation_type.replace('_', ' ')} on {farm_time.local_day(tz, o.observed_at).isoformat()}" for o in signs] + high_scc
         ev += [f"health case {c.case_code} ({c.primary_problem_code or 'open'}) opened {farm_time.local_day(tz, c.opened_at).isoformat()}" for c in cases]
         ev += [f"treatment {t.medication} from {farm_time.local_day(tz, t.start_at).isoformat()}" for t in treatments]
         ex.append({"kind": "health", "title": "A health event around the drop", "evidence": ev,
-                   "confidence": 0.75 if (cases or treatments) else 0.6,
+                   "confidence": 0.75 if (cases or treatments or high_scc) else 0.6,
                    "meaning": "Illness, pain or treatment commonly lowers milk; the drop follows it."})
 
     # 3. Feed: what she (and her groups) were fed, before against now.

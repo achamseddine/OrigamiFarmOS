@@ -21,7 +21,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
 | Crop/greenhouse performance | 🟡 | Cycle margin exists; no comparison between cycles or explanation of underperformance. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
-| Laboratory / quality (milk tests, feed analyses) | 🔴 | No lab sample → result → lot/animal link; nutrition uses book values. |
+| Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 | No attachment store beyond animal photos. |
 | Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
 
@@ -31,7 +31,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
 3. **W3 Procurement proposal from a shortage.** Done (this branch).
 4. **W4 Per-cow milk drop investigation.** Done (this branch).
-5. **W5 Lab and quality.** Milk quality tests and feed analyses linked to lots, animals and the nutrition model.
+5. **W5 Lab and quality.** Done (this branch). Follow-up: tank tests and water from the Milk page in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.**
 7. **W7 Documents and attachments.**
 
@@ -93,3 +93,19 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
   isolation); priorities suites unchanged (150); Flutter twin test with the card (8).
 - **Still incomplete:** confidences are fixed weights, not learned from this farm's outcomes; weather and water are not recorded
   so cannot be judged; the drop item does not yet open straight onto the card (it opens the cow).
+
+### W5 — Laboratory and quality (branch `claude/gifted-davinci-mu9fjj`)
+- **Farm problem:** the lab's somatic-cell, bacteria and residue reports lived on paper; a cow with subclinical mastitis or a
+  tank over the raw-milk limit was noticed only when the buyer complained.
+- **The user can now:** record a cow's milk test from her page in a few taps (cells, fat, protein, residue screen; EN/AR), see
+  each result with its limit and what to do; record tank, water and feed-lot samples through the API; a manager voids a wrong
+  sample with a reason (never edited).
+- **Origami detects:** a cow over 200,000 cells/mL (check her udder), the tank over 400,000 cells/mL or 100,000 cfu/mL, coliforms
+  in water, aflatoxin B1 over 5 µg/kg in a feed lot (critical), a positive residue (critical: keep the milk out of the tank and
+  sales). Each becomes an item in Today's Priorities while it is the latest result (30 days); a cow's high count is evidence in
+  her milk-drop investigation. Limits are reference defaults for the vet to confirm; analytes without a limit are shown, not judged.
+- **Connected:** animals, feed lots, Today's Priorities, the milk-drop investigation, audit log and domain events.
+- **Tested:** `tests/test_lab_quality.py` (4); migration parity and artifacts (11 with the investigation tests); Flutter twin
+  card (21 with the layout sweep). Migration `c6e8a0b2d4f5`.
+- **Still incomplete:** limits are not editable per farm yet; tank/water entry has no tablet form; a positive residue raises a
+  critical item but does not itself hold milk (the milk-safety rules hold milk from treatments, not from lab results).

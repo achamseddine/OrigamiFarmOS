@@ -66,6 +66,29 @@ void main() {
     expect(find.textContaining('Not a diagnosis'), findsOneWidget);
   });
 
+  testWidgets("Bella's milk tests: each result, and what to do when one is over its limit", (tester) async {
+    tester.view.physicalSize = const Size(1280, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final farm = await SnapshotFarm.open();
+    farm.api.snapshot['GET /lab/samples'] = [
+      {'id': 's1', 'sample_type': 'milk_animal', 'sampled_at': '2026-12-01T08:00:00+00:00', 'lab_name': 'LARI Fanar', 'status': 'recorded',
+       'results': [
+         {'analyte_code': 'SCC', 'name': 'Somatic cell count', 'value': 450000, 'unit': 'cells/mL',
+          'flag': {'priority': 'high', 'action': 'Possible mastitis: strip test (CMT) each quarter and check her udder; record what you find.'}},
+         {'analyte_code': 'FAT', 'name': 'Fat', 'value': 3.6, 'unit': '%', 'flag': null},
+       ]},
+    ];
+    await tester.pumpWidget(farm.app(const AnimalDigitalTwinScreen(animalId: 'cow-744')));
+    await settle(tester);
+    expect(find.text('Milk tests (lab)'), findsOneWidget);
+    expect(find.text('2026-12-01 · LARI Fanar'), findsOneWidget);
+    expect(find.text('Somatic cell count: 450000 cells/mL'), findsOneWidget);
+    expect(find.text('Fat: 3.6 %'), findsOneWidget);
+    expect(find.textContaining('strip test (CMT)'), findsOneWidget);
+    expect(find.text('Add a lab result'), findsOneWidget);
+  });
+
   testWidgets('a hen has no Milk and no Reproduction tab', (tester) async {
     await open(tester, const AnimalDigitalTwinScreen(animalId: 'hen-247'));
     expect(find.text('Overview'), findsOneWidget);

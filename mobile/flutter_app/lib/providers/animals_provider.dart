@@ -17,6 +17,27 @@ class AnimalsProvider extends ChangeNotifier {
 
   final ApiClient _api;
 
+  /// Her lab samples, newest first (results and whether each is over the limit).
+  Future<List<Map<String, dynamic>>> labSamples(String animalId) async {
+    try {
+      final rows = await _api.get('/lab/samples', query: {'subject_type': 'animal', 'subject_id': animalId, 'limit': '10'}) as List;
+      return [for (final r in rows) Map<String, dynamic>.from(r as Map)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// A milk test of hers from the lab; offline it waits in the outbox.
+  Future<WriteResult> recordMilkTest(String animalId, {required DateTime sampledAt, String? lab, String? reference, required List<Map<String, dynamic>> results}) =>
+      _api.write(() => _api.post('/lab/samples', body: {
+            'sample_type': 'milk_animal',
+            'subject_id': animalId,
+            'sampled_at': sampledAt.toUtc().toIso8601String(),
+            if (lab != null && lab.trim().isNotEmpty) 'lab_name': lab.trim(),
+            if (reference != null && reference.trim().isNotEmpty) 'reference': reference.trim(),
+            'results': results,
+          }));
+
   /// Why her milk fell: her last days against the weeks before and the
   /// explanations the records support. Read-only; null when it cannot be read.
   Future<Map<String, dynamic>?> milkInvestigation(String animalId) async {

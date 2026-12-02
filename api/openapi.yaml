@@ -475,6 +475,139 @@ paths:
                 title: Response My Responsibilities Api V1 Me Responsibilities Get
       security:
       - HTTPBearer: []
+  /api/v1/lab/analytes:
+    get:
+      tags:
+      - lab
+      summary: Analytes
+      description: What can be recorded on each kind of sample, and the farm's limits.
+      operationId: analytes_api_v1_lab_analytes_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Analytes Api V1 Lab Analytes Get
+      security:
+      - HTTPBearer: []
+  /api/v1/lab/samples:
+    post:
+      tags:
+      - lab
+      summary: Record
+      operationId: record_api_v1_lab_samples_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Api V1 Lab Samples Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - lab
+      summary: Listing
+      operationId: listing_api_v1_lab_samples_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: subject_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Subject Type
+      - name: subject_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Subject Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Listing Api V1 Lab Samples Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/lab/samples/{sample_id}/void:
+    post:
+      tags:
+      - lab
+      summary: Void
+      operationId: void_api_v1_lab_samples__sample_id__void_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: sample_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sample Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Void Api V1 Lab Samples  Sample Id  Void Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/notifications:
     get:
       tags:
@@ -27426,6 +27559,27 @@ components:
       description: 'What the employee looks after (an animal, a group, a species, a field)
 
         and the duties it means.'
+    ResultIn:
+      properties:
+        analyte_code:
+          type: string
+          maxLength: 30
+          title: Analyte Code
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        qualitative:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Qualitative
+      type: object
+      required:
+      - analyte_code
+      title: ResultIn
     RetailSaleLine:
       properties:
         inventory_item_id:
@@ -27714,6 +27868,49 @@ components:
       - payment_status
       - sold_at
       title: SaleOut
+    SampleIn:
+      properties:
+        sample_type:
+          type: string
+          title: Sample Type
+        subject_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Subject Id
+        sampled_at:
+          type: string
+          format: date-time
+          title: Sampled At
+        lab_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Lab Name
+        reference:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Reference
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Notes
+        results:
+          items:
+            $ref: '#/components/schemas/ResultIn'
+          type: array
+          title: Results
+      type: object
+      required:
+      - sample_type
+      - sampled_at
+      - results
+      title: SampleIn
     SchedulerRunIn:
       properties:
         job_codes:
@@ -29882,6 +30079,16 @@ components:
       - preferred_language
       - consent_marketing
       title: VisitorProfileOut
+    VoidIn:
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: VoidIn
     WeightIn:
       properties:
         weight_kg:

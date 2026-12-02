@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 169 tables, 78 secondary indexes.
+-- 171 tables, 80 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -330,6 +330,29 @@ CREATE TABLE fields (
     PRIMARY KEY (id),
     FOREIGN KEY(farm_id) REFERENCES farms (id)
 );
+
+CREATE TABLE lab_samples (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    sample_type VARCHAR(20) NOT NULL,
+    subject_type VARCHAR(20) NOT NULL,
+    subject_id VARCHAR(36) NOT NULL,
+    sampled_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    lab_name VARCHAR(120),
+    reference VARCHAR(120),
+    notes TEXT,
+    status VARCHAR(20) NOT NULL,
+    void_reason VARCHAR(300),
+    voided_by VARCHAR(36),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    recorded_by VARCHAR(36) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_lab_samples_type CHECK (sample_type IN ('milk_animal', 'milk_tank', 'water', 'feed_lot')),
+    CONSTRAINT ck_lab_samples_status CHECK (status IN ('recorded', 'voided')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE INDEX ix_lab_samples_subject ON lab_samples (farm_id, subject_type, subject_id, sampled_at);
 
 CREATE TABLE life_stages (
     code VARCHAR(30) NOT NULL,
@@ -958,6 +981,18 @@ CREATE TABLE inventory_items (
     FOREIGN KEY(farm_id) REFERENCES farms (id),
     FOREIGN KEY(supplier_id) REFERENCES suppliers (id)
 );
+
+CREATE TABLE lab_results (
+    id VARCHAR(36) NOT NULL,
+    sample_id VARCHAR(36) NOT NULL,
+    analyte_code VARCHAR(30) NOT NULL,
+    value FLOAT,
+    unit VARCHAR(30),
+    qualitative VARCHAR(20),
+    PRIMARY KEY (id),
+    FOREIGN KEY(sample_id) REFERENCES lab_samples (id)
+);
+CREATE INDEX ix_lab_results_sample ON lab_results (sample_id);
 
 CREATE TABLE mouneh_recipes (
     id VARCHAR(36) NOT NULL,
