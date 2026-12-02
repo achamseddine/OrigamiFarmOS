@@ -89,6 +89,26 @@ void main() {
     expect(find.text('Add a lab result'), findsOneWidget);
   });
 
+  testWidgets("Bella's documents: each listed with its kind and day, and a page can be photographed", (tester) async {
+    tester.view.physicalSize = const Size(1280, 2800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final farm = await SnapshotFarm.open();
+    farm.api.snapshot['GET /documents'] = [
+      {'id': 'd1', 'entity_type': 'animal', 'entity_id': 'cow-744', 'doc_type': 'vet_report', 'title': 'Dr Haddad, lameness visit',
+       'content_type': 'application/pdf', 'created_at': '2026-12-01T09:00:00+00:00', 'file_url': '/documents/d1/file', 'status': 'active'},
+      {'id': 'd2', 'entity_type': 'animal', 'entity_id': 'cow-744', 'doc_type': 'certificate', 'title': 'Brucellosis test certificate',
+       'content_type': 'image/jpeg', 'created_at': '2026-11-20T09:00:00+00:00', 'file_url': '/documents/d2/file', 'status': 'active'},
+    ];
+    await tester.pumpWidget(farm.app(const AnimalDigitalTwinScreen(animalId: 'cow-744')));
+    await settle(tester);
+    expect(find.text('Documents'), findsWidgets);
+    expect(find.text('Dr Haddad, lameness visit'), findsOneWidget);
+    expect(find.text('Vet report · 2026-12-01 · PDF: open it on the web app'), findsOneWidget);
+    expect(find.text('Certificate · 2026-11-20'), findsOneWidget);
+    expect(find.byKey(const ValueKey('doc-camera')), findsOneWidget);
+  });
+
   testWidgets('a hen has no Milk and no Reproduction tab', (tester) async {
     await open(tester, const AnimalDigitalTwinScreen(animalId: 'hen-247'));
     expect(find.text('Overview'), findsOneWidget);

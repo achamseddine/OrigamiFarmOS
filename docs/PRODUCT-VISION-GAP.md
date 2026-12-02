@@ -22,7 +22,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Crop/greenhouse performance | 🟡 → ✅ (W6) | Each cycle against the median of the same crop's other cycles; gaps ranked by what they cost the margin. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
-| Documents (invoices, certificates, vet reports) | 🔴 | No attachment store beyond animal photos. |
+| Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on the animal's page only so far. |
 | Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
 
 ## Prioritized backlog
@@ -33,7 +33,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 4. **W4 Per-cow milk drop investigation.** Done (this branch).
 5. **W5 Lab and quality.** Done (this branch). Follow-up: tank tests and water from the Milk page in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
-7. **W7 Documents and attachments.**
+7. **W7 Documents and attachments.** Backend and the animal's page done (branch `claude/w6-crop-comparison`). Follow-up: the same card on health cases, expenses and purchase orders; open PDFs in the app.
 
 ## Completed workflows
 
@@ -120,3 +120,17 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 - **Said, not filled in:** fewer than 2 other cycles (no comparison), no area, unpriced inputs or labour, nothing harvested.
 - **Tested:** `tests/test_crop_performance.py` (2: the weak cycle explained, too few cycles); Flutter `crop_cycles_test.dart` (13).
 - **Still incomplete:** no comparison across farms or seasons' weather; varieties are compared together within a crop.
+
+### W7 — Documents on the farm's records (branch `claude/w6-crop-comparison`)
+- **Farm problem:** the vet's report, the brucellosis certificate and the supplier's delivery note were paper in a drawer, not
+  with the cow or the bill they belong to.
+- **The user can now:** photograph a page (camera or gallery) on the animal's page, give it a title and kind, and find it there
+  later; offline, it waits in the outbox like any record (EN/AR). Through the API, a PDF or photo attaches to an animal, a
+  health case, an expense, a purchase order, a supplier, a lab sample, a feed lot, a crop cycle or equipment.
+- **Origami keeps it safe:** only PDFs (complete, without scripts, launch actions or embedded files) and photos (re-encoded,
+  camera metadata removed), at most 10 MB; the same file twice is one document; served only to a signed-in person who may see
+  the record; removed by an approver with a reason, never deleted (listed as removed, no longer served); audit log and events.
+- **Tested:** `tests/test_documents.py` (9: PDF, photo metadata, refusals, rules, removal, farm isolation); Flutter twin test (10).
+  Migration `d8f0a2c4e6b7`.
+- **Still incomplete:** the tablet card is on the animal's page only; PDFs are listed but opened from the web app (no PDF viewer
+  dependency yet); no text search inside documents.

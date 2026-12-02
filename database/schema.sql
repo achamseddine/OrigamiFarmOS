@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 171 tables, 80 secondary indexes.
+-- 172 tables, 81 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -202,6 +202,29 @@ CREATE TABLE customers (
     PRIMARY KEY (id),
     FOREIGN KEY(farm_id) REFERENCES farms (id)
 );
+
+CREATE TABLE documents (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    entity_type VARCHAR(40) NOT NULL,
+    entity_id VARCHAR(36) NOT NULL,
+    doc_type VARCHAR(30) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    content_type VARCHAR(40) NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    sha256 VARCHAR(64) NOT NULL,
+    storage_key VARCHAR(200) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    removed_reason VARCHAR(300),
+    removed_by VARCHAR(36),
+    removed_at TIMESTAMP WITH TIME ZONE,
+    uploaded_by VARCHAR(36) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_documents_status CHECK (status IN ('active', 'removed')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE INDEX ix_documents_entity ON documents (farm_id, entity_type, entity_id);
 
 CREATE TABLE emergency_protocols (
     id VARCHAR(36) NOT NULL,
