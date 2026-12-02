@@ -179,7 +179,13 @@ def stale_case_signals(db: Session, farm_id: str) -> list:
     return out
 
 
-SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproduction_signals, stale_case_signals)
+def milk_drop_signals(db: Session, farm_id: str) -> list:
+    from app.services.milk_investigation_service import milk_drop_signals as signals
+
+    return signals(db, farm_id)
+
+
+SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproduction_signals, stale_case_signals, milk_drop_signals)
 
 
 # ------------------------------------------------------------------ actions

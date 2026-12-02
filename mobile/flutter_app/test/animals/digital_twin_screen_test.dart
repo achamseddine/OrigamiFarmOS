@@ -40,6 +40,32 @@ void main() {
     expect(find.textContaining('Decision support only'), findsOneWidget, reason: 'the AI card says what it is not');
   });
 
+  testWidgets("why Bella's milk fell: explanations with their evidence, what is unknown, what to check", (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final farm = await SnapshotFarm.open();
+    farm.api.snapshot['GET /animals/cow-744/milk-investigation'] = {
+      'animal_id': 'cow-744', 'status': 'drop', 'change_pct': -33.3, 'recent_avg_l': 16.0, 'baseline_avg_l': 24.0,
+      'note': 'Possible explanations read from the farm\'s records, ranked by how well the records support them. Not a diagnosis.',
+      'explanations': [
+        {'kind': 'health', 'title': 'A health event around the drop', 'evidence': ['lameness on 2026-11-29'], 'confidence': 0.6,
+         'meaning': 'Illness, pain or treatment commonly lowers milk; the drop follows it.'},
+      ],
+      'unknowns': ['No feeding records for her or her group in these weeks: feed cannot be judged.'],
+      'actions': [{'kind': 'check_health', 'text': 'Check her today: temperature, udder (strip test), feet, appetite.'}],
+    };
+    await tester.pumpWidget(farm.app(const AnimalDigitalTwinScreen(animalId: 'cow-744')));
+    await settle(tester);
+    expect(find.text('Her milk: last 3 days'), findsOneWidget);
+    expect(find.text('16.0 L/day · 24.0 L before · -33.3 %'), findsOneWidget);
+    expect(find.text('A health event around the drop'), findsOneWidget);
+    expect(find.text('60 %'), findsOneWidget);
+    expect(find.text('• lameness on 2026-11-29'), findsOneWidget);
+    expect(find.text('Cannot be judged from the records'), findsOneWidget);
+    expect(find.textContaining('Not a diagnosis'), findsOneWidget);
+  });
+
   testWidgets('a hen has no Milk and no Reproduction tab', (tester) async {
     await open(tester, const AnimalDigitalTwinScreen(animalId: 'hen-247'));
     expect(find.text('Overview'), findsOneWidget);

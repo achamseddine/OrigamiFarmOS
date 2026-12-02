@@ -2690,6 +2690,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animals/{animal_id}/milk-investigation:
+    get:
+      tags:
+      - animals
+      summary: Milk Investigation
+      description: 'Her last 3 days of milk against the 14 before and, when it fell, the
+
+        explanations the records support (recording, health, feed, heat,
+
+        lactation stage, her group), each with evidence and a confidence; what
+
+        cannot be judged is listed as unknown. Not a diagnosis.'
+      operationId: milk_investigation_api_v1_animals__animal_id__milk_investigation_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Milk Investigation Api V1 Animals  Animal Id  Milk Investigation Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/species:
     get:
       tags:

@@ -361,6 +361,19 @@ def move_animal(
     return animal
 
 
+@router.get("/{animal_id}/milk-investigation")
+def milk_investigation(animal_id: str, db: Session = Depends(get_db),
+                       user: models.User = Depends(require_any_permission(perms.MILK_PRODUCTION, perms.ANIMALS, perms.ANIMAL_HEALTH))) -> dict:
+    """Her last 3 days of milk against the 14 before and, when it fell, the
+    explanations the records support (recording, health, feed, heat,
+    lactation stage, her group), each with evidence and a confidence; what
+    cannot be judged is listed as unknown. Not a diagnosis."""
+    from app.services import milk_investigation_service
+
+    animal = owned_or_404(db, models.Animal, animal_id, user, "Animal")
+    return milk_investigation_service.investigate(db, animal)
+
+
 @router.get("/{animal_id}", response_model=AnimalDigitalTwinOut)
 def get_animal(animal_id: str, db: Session = Depends(get_db), user: models.User = Depends(_ANIMAL_RECORD_VIEW)):
     animal = owned_or_404(db, models.Animal, animal_id, user, "Animal")

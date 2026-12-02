@@ -15,7 +15,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Nutrition assessment, least-cost drafts | 🟡 → ✅ (W2) | Drafts ignored the stock; now each says whether today's stock makes it, and can be limited to it. One-tap "mix this draft now" after approval is still to do. |
 | Feed performance (alert → action → outcome) | ✅ | Per monitor; measured outcome exists. |
 | Procurement from shortage | 🟡 → ✅ (W3) | Shortage → quotes compared (lead time vs stock-out, minimum order) → one-tap draft order; covered shortages stop alerting. |
-| Per-cow production anomaly | 🟡 | The recommendation engine sees milk change; it does not join feed lot, health and reproduction into one evidence list with confidence for the cow. |
+| Per-cow production anomaly | 🟡 → ✅ (W4) | A drop is now explained from her records: recording gaps, health, feed changes, heat, lactation stage, her group; evidence, confidence, unknowns, next checks. |
 | Health: protocols, emergency, pharmacy | ✅ | Vet-approved protocols, dose rules, stock checks, reassessments. |
 | Reproduction reminders | 🟡 → ✅ (W1) | Dates were on the animal's page only; now in the feed: check due, birth due, dry-off, heat watch. |
 | Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
@@ -30,8 +30,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
 2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
 3. **W3 Procurement proposal from a shortage.** Done (this branch).
-4. **W4 Per-cow milk drop investigation.** One evidence list (feed lots and mixes, health, reproduction, peers) with confidence and
-   practical next actions, opened from the feed.
+4. **W4 Per-cow milk drop investigation.** Done (this branch).
 5. **W5 Lab and quality.** Milk quality tests and feed analyses linked to lots, animals and the nutrition model.
 6. **W6 Crop cycle comparison and underperformance explanation.**
 7. **W7 Documents and attachments.**
@@ -76,3 +75,21 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 - **Tested:** `tests/test_procurement_proposals.py` (4); feeding, procurement and recommendation suites unchanged (78); Flutter (4).
 - **Still incomplete:** proposals cover feed items only (not spare parts or medicine); no grouping of several shortages into one
   order per supplier.
+
+### W4 — Why did her milk drop? (branch `claude/gifted-davinci-mu9fjj`)
+- **Farm problem:** a cow giving less milk was a number on a chart; the manager had to search feed, health and breeding records
+  by hand, and a forgotten milking looked like a sick cow.
+- **The user can now:** see on the cow's page her last 3 whole days against the 14 before and, when it fell, the possible
+  explanations with their evidence and a confidence, what the records cannot say, and what to check next (EN/AR). Today's
+  Priorities lists each cow in milk whose milk fell ≥ 10 % with its likeliest explanation.
+- **Origami detects:** missing milkings (per-milking litres held up → "probably not a real drop"); health signs, cases and
+  treatments from 3 days before; a new feed, lot or mix, or less feed per head (her and her groups' feeding records); heat or
+  service; late lactation or pregnancy; whether her herd mates fell too (a shared cause lowers individual ones). No feeding
+  records, no lactation, too few herd mates → listed as unknown. Too few milk records → insufficient data.
+- **Never:** a diagnosis, a prescription or a dose; the checks are observations to record.
+- **Connected:** milk records, observations, health cases, treatments, feeding events (lots, numbered mixes), groups,
+  reproduction summary, Today's Priorities, the Digital Twin.
+- **Tested:** `tests/test_milk_investigation.py` (4: drop with health and feed, missing milkings, insufficient/steady, farm
+  isolation); priorities suites unchanged (150); Flutter twin test with the card (8).
+- **Still incomplete:** confidences are fixed weights, not learned from this farm's outcomes; weather and water are not recorded
+  so cannot be judged; the drop item does not yet open straight onto the card (it opens the cow).

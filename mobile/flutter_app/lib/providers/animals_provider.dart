@@ -16,6 +16,16 @@ class AnimalsProvider extends ChangeNotifier {
         _currentUserId = currentUserId;
 
   final ApiClient _api;
+
+  /// Why her milk fell: her last days against the weeks before and the
+  /// explanations the records support. Read-only; null when it cannot be read.
+  Future<Map<String, dynamic>?> milkInvestigation(String animalId) async {
+    try {
+      return Map<String, dynamic>.from(await _api.get('/animals/$animalId/milk-investigation') as Map);
+    } catch (_) {
+      return null;
+    }
+  }
   final String _farmId;
   final String _currentUserId;
   List<Animal> _animals = [];
