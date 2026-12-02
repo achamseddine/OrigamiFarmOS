@@ -19,7 +19,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Health: protocols, emergency, pharmacy | ✅ | Vet-approved protocols, dose rules, stock checks, reassessments. |
 | Reproduction reminders | 🟡 → ✅ (W1) | Dates were on the animal's page only; now in the feed: check due, birth due, dry-off, heat watch. |
 | Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
-| Crop/greenhouse performance | 🟡 | Cycle margin exists; no comparison between cycles or explanation of underperformance. |
+| Crop/greenhouse performance | 🟡 → ✅ (W6) | Each cycle against the median of the same crop's other cycles; gaps ranked by what they cost the margin. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 | No attachment store beyond animal photos. |
@@ -32,7 +32,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 3. **W3 Procurement proposal from a shortage.** Done (this branch).
 4. **W4 Per-cow milk drop investigation.** Done (this branch).
 5. **W5 Lab and quality.** Done (this branch). Follow-up: tank tests and water from the Milk page in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
-6. **W6 Crop cycle comparison and underperformance explanation.**
+6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.**
 
 ## Completed workflows
@@ -109,3 +109,14 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
   card (21 with the layout sweep). Migration `c6e8a0b2d4f5`.
 - **Still incomplete:** limits are not editable per farm yet; tank/water entry has no tablet form; a positive residue raises a
   critical item but does not itself hold milk (the milk-safety rules hold milk from treatments, not from lab results).
+
+### W6 — How did this crop cycle do, and why? (branch `claude/w6-crop-comparison`)
+- **Farm problem:** a greenhouse cycle's margin was a number with nothing to compare it to; a weak cycle looked like bad luck.
+- **The user can now:** open a cycle's margin and see it against the farm's other cycles of the same crop: below, in line or
+  better, and each figure worse by more than 15 % with what it cost the margin, the costliest first (EN/AR).
+  `GET /crops/{id}/cycles-compared` lists the crop's cycles side by side.
+- **Origami compares:** yield and margin per m² (planted area, else the field's; m², ha, dunum, acre), the share lost, the price
+  realised, inputs, labour hours and water per unit harvested — against the median of the other cycles with a harvest.
+- **Said, not filled in:** fewer than 2 other cycles (no comparison), no area, unpriced inputs or labour, nothing harvested.
+- **Tested:** `tests/test_crop_performance.py` (2: the weak cycle explained, too few cycles); Flutter `crop_cycles_test.dart` (13).
+- **Still incomplete:** no comparison across farms or seasons' weather; varieties are compared together within a crop.

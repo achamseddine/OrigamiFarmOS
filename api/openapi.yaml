@@ -1486,6 +1486,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crop-plantings/{planting_id}/performance:
+    get:
+      tags:
+      - agriculture
+      summary: Cycle Performance
+      description: 'This cycle against the median of the farm''s other cycles of the same
+
+        crop: each figure worse by more than 15 % with what it cost, the largest
+
+        first; what cannot be compared is said.'
+      operationId: cycle_performance_api_v1_crop_plantings__planting_id__performance_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: planting_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Planting Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Cycle Performance Api V1 Crop Plantings  Planting Id  Performance Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crops/{crop_id}/cycles-compared:
+    get:
+      tags:
+      - agriculture
+      summary: Cycles Compared
+      description: 'The crop''s cycles side by side: yield and margin per m², losses, price, inputs, labour,
+        water.'
+      operationId: cycles_compared_api_v1_crops__crop_id__cycles_compared_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: crop_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Crop Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Cycles Compared Api V1 Crops  Crop Id  Cycles Compared Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/crop-plantings/{planting_id}/close:
     post:
       tags:
