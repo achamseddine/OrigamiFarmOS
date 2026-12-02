@@ -9,6 +9,8 @@ passlib[bcrypt]>=1.7
 # that instead of truncating, and every password hash fails at import.
 bcrypt>=4.0,<4.1
 python-multipart>=0.0.9
+# Animal photos (ADR-009): checked, oriented, metadata dropped, re-encoded and thumbnailed on the server.
+Pillow>=10.0
 psycopg2-binary>=2.9 ; python_version >= "3.9"
 
 # Dev / test

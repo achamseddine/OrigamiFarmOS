@@ -32,6 +32,9 @@ MODEL_MODULES: tuple[str, ...] = (
     "app.domain.formulation_models", # least-cost formulation runs: drafts, prices of the day, approval
     "app.domain.feed_action_models", # the manager's action on a feed performance alert and its measured outcome
     "app.domain.crop_models",        # crop cycles' work, inputs and irrigation (Package 7)
+    "app.domain.silage_models",      # harvest lots, post-harvest transformations, silage batches and observations (Package 8)
+    "app.domain.maintenance_models", # asset meters and readings, maintenance plans, work orders, parts, labour (Package 9)
+    "app.domain.photo_models",       # animal photos (Package 10)
 )
 
 

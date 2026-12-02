@@ -6,21 +6,20 @@ Integrated release **v0.8.20**: PRs #34–#43 merged through `claude/release-int
 `build-apk.yml` / `build-web.yml` on push to that branch (see the GitHub pre-releases `tablet-v0.8.20-build-*` and
 `web-v0.8.20-build-*`). The migration merge revision is `e5a7c9b1d3f6`.
 
-## Not released: work that exists, unmerged
-| Package | Branch | State |
-|---|---|---|
-| 8 Corn silage | `claude/p8-corn-silage` (local worktree only, **not pushed**) | verify-all passed on the retry (the first run hit one flaky `test_migrations[postgresql]` race). Uncommitted: a P7 snapshot commit is its base. Re-stack on `cefc7ed` (P7), commit, push, PR. Migration `e3f5a7c9b1d4` must then revise `e5a7c9b1d3f6`'s chain (re-point onto the current head). |
-| 9 Equipment maintenance | `claude/p9-equipment-maintenance` (local only) | Code, app and tests complete; full verify not finished (interrupted). Migration `f1b3d5a7c9e2`. |
-| 10 Animal photos | `claude/p10-animal-photos` (local only) | Code, app and tests complete; full verify not run. Adds `Pillow` and `image_picker`. Physical camera test NOT RUN. |
-| Group F integration journey | `claude/f-integration-acceptance` (local only) | `backend/tests/test_integration_journey_pg.py` and `docs/FINAL-ACCEPTANCE.md` include P8–P10; port the journey without steps 6–7 if those stay out. |
-
-The local worktrees live in this container only (`/home/user/OrigamiFarmOS-p8`, `-p9`, `-p10`, `-f`); they are lost when the
-container is reclaimed. To keep P8–P10, the next session should push them first (branches above), even as drafts.
+## v0.8.21 release candidate: Packages 8–10 (recovered 2026-12-01)
+The local worktrees survived; their work was committed as it stood and pushed, not reconstructed:
+`claude/p8-corn-silage` (`8f2a01f`, on P7), `claude/p9-equipment-maintenance` (`85c859b`, on P8),
+`claude/p10-animal-photos` (`728cd94`, on P9), and the Group F journey on `claude/f-integration-acceptance` (`3252f55`).
+The local "snapshot … (not for push)" commits were left out. `claude/release-v0.8.21` merges P10's branch into
+v0.8.20; Package 8's migration `e3f5a7c9b1d4` now revises `e5a7c9b1d3f6`, so the one head is `a2c4e6f8b0d1`. The
+Group F journey (`tests/test_integration_journey_pg.py`) and `docs/FINAL-ACCEPTANCE.md` are in it, with a verify step.
+Not tested: the camera and gallery on a physical Android tablet (Package 10).
 
 ## Known issues
-- `tests/test_migrations.py::...[postgresql]` failed once under the parallel suite (`NoSuchTableError` while
-  inspecting); it passed 3/3 alone and in the dedicated PostgreSQL step. Likely another test sharing the PostgreSQL
-  test database's `public` schema. Investigate before relying on CI as a merge gate.
+- Fixed in v0.8.21: `test_migrations[postgresql]` failed once with `NoSuchTableError` because `verify-all.sh` ran
+  the whole suite in 4 parallel workers with `FARMOS_TEST_POSTGRES_URL` still set, so PostgreSQL tests sharing one
+  database dropped its schema under each other. The parallel step now runs without that variable; every PostgreSQL
+  test file has its own serial step (checked). CI was never affected (it runs serially).
 - GitHub's `ubuntu-latest` is Ubuntu 26.04: `postgresql-client-16` is not in its sources; CI takes `pg_dump` /
   `pg_restore` from the `postgres:16` image (PR #38).
 - `scripts/verify-all.sh` runs the Mouneh PostgreSQL tests twice (its own step and the money step): harmless, ~2 min.

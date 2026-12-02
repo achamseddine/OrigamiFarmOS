@@ -67,6 +67,14 @@ const Map<String, OutboxDescriptor> _byPathPrefix = {
   '/emergency/offline-runs': (labelKey: 'outboxEmergencyOffline', moduleCode: FarmModule.animalHealth),
   '/health/cases': (labelKey: 'outboxHealthCase', moduleCode: FarmModule.animalHealth),
   '/procurement': (labelKey: 'outboxRequisition', moduleCode: FarmModule.inventory),
+  // The corn silage chain (Package 8): ensilings, checks at the silo, opening it.
+  '/silage': (labelKey: 'outboxSilage', moduleCode: FarmModule.feedNutrition),
+  // Equipment and its preventive maintenance (Package 9).
+  '/assets': (labelKey: 'outboxAsset', moduleCode: FarmModule.inventory),
+  '/meters': (labelKey: 'outboxMeterReading', moduleCode: FarmModule.inventory),
+  '/maintenance': (labelKey: 'outboxMaintenance', moduleCode: FarmModule.inventory),
+  // Animal photos (Package 10): chosen as primary or removed.
+  '/animal-photos': (labelKey: 'outboxAnimalPhoto', moduleCode: FarmModule.animals),
   '/procurement/purchase-orders': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   '/procurement/supplier-items': (labelKey: 'outboxPurchaseOrder', moduleCode: FarmModule.feedNutrition),
   // A mix or a correction sent to the manager (approval requests).
@@ -101,10 +109,16 @@ const Map<String, OutboxDescriptor> _cropCycleParts = {
   'irrigation': (labelKey: 'outboxIrrigation', moduleCode: FarmModule.agriculture),
   'sales': (labelKey: 'outboxSale', moduleCode: FarmModule.sales),
   'close': (labelKey: 'outboxCropCycleClose', moduleCode: FarmModule.agriculture),
+  // A harvest taken in as the farm's own feed (Package 8).
+  'feed-harvests': (labelKey: 'outboxFeedHarvest', moduleCode: FarmModule.agriculture),
 };
 
 OutboxDescriptor describeWrite(String path) {
   final segments = path.split('/');
+  // A photo sent for an animal (`/animals/{id}/photos`, Package 10).
+  if (segments.length == 4 && segments[1] == 'animals' && segments[3] == 'photos') {
+    return (labelKey: 'outboxAnimalPhoto', moduleCode: FarmModule.animals);
+  }
   if (segments.length > 3 && segments[1] == 'crop-plantings') {
     final part = _cropCycleParts[segments[3]];
     if (part != null) return part;

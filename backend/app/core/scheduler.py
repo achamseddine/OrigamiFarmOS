@@ -53,11 +53,19 @@ def _emergency_reassessment_check(db: Session, farm_id: str) -> dict:
     return es.check_overdue_reassessments(db, farm_id, user_id=SYSTEM_USER)
 
 
+def _maintenance_due_scan(db: Session, farm_id: str) -> dict:
+    from app.services import maintenance_service as mnt
+
+    return mnt.scan_due(db, farm_id)
+
+
 # job code -> (cadence, runner)
 JOBS: dict[str, tuple[timedelta, callable]] = {
     "feed_performance_cycle": (timedelta(hours=24), _feed_performance_cycle),
     "pharmacy_scan": (timedelta(hours=24), _pharmacy_scan),
     "emergency_reassessment_check": (timedelta(minutes=15), _emergency_reassessment_check),
+    # Package 9: calendar maintenance becomes due with time, not with a reading.
+    "maintenance_due_scan": (timedelta(hours=24), _maintenance_due_scan),
 }
 
 

@@ -10200,6 +10200,1040 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crop-plantings/{planting_id}/feed-harvests:
+    post:
+      tags:
+      - silage
+      summary: Feed Harvest
+      description: 'A harvest taken in as the farm''s own feed: its harvest record, and one
+
+        farm-produced feed lot carrying the cycle''s known costs. Never also in
+
+        the produce stock.'
+      operationId: feed_harvest_api_v1_crop_plantings__planting_id__feed_harvests_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: planting_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Planting Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedHarvestIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Feed Harvest Api V1 Crop Plantings  Planting Id  Feed Harvests Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/forage-lots:
+    get:
+      tags:
+      - silage
+      summary: Forage Lots
+      operationId: forage_lots_api_v1_silage_forage_lots_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Forage Lots Api V1 Silage Forage Lots Get
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/silos:
+    get:
+      tags:
+      - silage
+      summary: Silos
+      operationId: silos_api_v1_silage_silos_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Silos Api V1 Silage Silos Get
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/batches:
+    get:
+      tags:
+      - silage
+      summary: List Batches
+      operationId: list_batches_api_v1_silage_batches_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response List Batches Api V1 Silage Batches Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - silage
+      summary: Ensile
+      description: 'An ensiling: each lot leaves stock by its own movement (too little in
+
+        one refuses it all), the silage comes in at the cost of what went in and
+
+        is held while it ferments.'
+      operationId: ensile_api_v1_silage_batches_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnsileIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Ensile Api V1 Silage Batches Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/silage/batches/{batch_id}:
+    get:
+      tags:
+      - silage
+      summary: Get Batch
+      operationId: get_batch_api_v1_silage_batches__batch_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Batch Api V1 Silage Batches  Batch Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/observations:
+    post:
+      tags:
+      - silage
+      summary: Observe
+      operationId: observe_api_v1_silage_batches__batch_id__observations_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SilageObservationIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Observe Api V1 Silage Batches  Batch Id  Observations Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/open:
+    post:
+      tags:
+      - silage
+      summary: Open Silo
+      description: 'The silo opened: its silage is released for feeding. Before it has
+
+        fermented its days, only Feed approval opens it, saying why.'
+      operationId: open_silo_api_v1_silage_batches__batch_id__open_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/SiloOpenIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Open Silo Api V1 Silage Batches  Batch Id  Open Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/silage/batches/{batch_id}/trace:
+    get:
+      tags:
+      - silage
+      summary: Trace
+      operationId: trace_api_v1_silage_batches__batch_id__trace_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Trace Api V1 Silage Batches  Batch Id  Trace Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/assets/{asset_id}/meters:
+    post:
+      tags:
+      - maintenance
+      summary: Add Meter
+      operationId: add_meter_api_v1_assets__asset_id__meters_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Asset Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeterIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Add Meter Api V1 Assets  Asset Id  Meters Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/meters/{meter_id}/readings:
+    post:
+      tags:
+      - maintenance
+      summary: Add Reading
+      description: A meter read; plans on the meter that became due tell the managers once.
+      operationId: add_reading_api_v1_meters__meter_id__readings_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: meter_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Meter Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadingIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Add Reading Api V1 Meters  Meter Id  Readings Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/plans:
+    get:
+      tags:
+      - maintenance
+      summary: List Plans
+      operationId: list_plans_api_v1_maintenance_plans_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asset Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Plans Api V1 Maintenance Plans Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - maintenance
+      summary: Create Plan
+      operationId: create_plan_api_v1_maintenance_plans_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Create Plan Api V1 Maintenance Plans Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/parts:
+    get:
+      tags:
+      - maintenance
+      summary: Spare Parts
+      description: 'Parts, oil, filters and fuel in stock: what a work order can use.'
+      operationId: spare_parts_api_v1_maintenance_parts_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Spare Parts Api V1 Maintenance Parts Get
+      security:
+      - HTTPBearer: []
+  /api/v1/maintenance/due:
+    get:
+      tags:
+      - maintenance
+      summary: Due
+      description: 'Every plan of the farm''s equipment, most urgent first: overdue, due, due soon, then
+        the rest.'
+      operationId: due_api_v1_maintenance_due_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Due Api V1 Maintenance Due Get
+      security:
+      - HTTPBearer: []
+  /api/v1/maintenance/work-orders:
+    get:
+      tags:
+      - maintenance
+      summary: List Work Orders
+      operationId: list_work_orders_api_v1_maintenance_work_orders_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: asset_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asset Id
+      - name: open_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Open Only
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 500
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Work Orders Api V1 Maintenance Work Orders Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - maintenance
+      summary: Open Work Order
+      operationId: open_work_order_api_v1_maintenance_work_orders_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkOrderIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Open Work Order Api V1 Maintenance Work Orders Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}:
+    get:
+      tags:
+      - maintenance
+      summary: Get Work Order
+      operationId: get_work_order_api_v1_maintenance_work_orders__wo_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Work Order Api V1 Maintenance Work Orders  Wo Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/start:
+    post:
+      tags:
+      - maintenance
+      summary: Start
+      operationId: start_api_v1_maintenance_work_orders__wo_id__start_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/WorkOrderStartIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Start Api V1 Maintenance Work Orders  Wo Id  Start Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/parts:
+    post:
+      tags:
+      - maintenance
+      summary: Add Part
+      description: 'A part, oil or filter the work used: out of the stock by its own movement.'
+      operationId: add_part_api_v1_maintenance_work_orders__wo_id__parts_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Add Part Api V1 Maintenance Work Orders  Wo Id  Parts Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/labour:
+    post:
+      tags:
+      - maintenance
+      summary: Add Labour
+      operationId: add_labour_api_v1_maintenance_work_orders__wo_id__labour_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabourIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Add Labour Api V1 Maintenance Work Orders  Wo Id  Labour Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/assign:
+    post:
+      tags:
+      - maintenance
+      summary: Assign
+      description: 'The manager gives the work to someone: it becomes their task.'
+      operationId: assign_api_v1_maintenance_work_orders__wo_id__assign_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Assign Api V1 Maintenance Work Orders  Wo Id  Assign Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/parts/{part_id}/return:
+    post:
+      tags:
+      - maintenance
+      summary: Return Part
+      description: A part recorded by mistake goes back to stock by its own movement; the row stays, returned.
+      operationId: return_part_api_v1_maintenance_work_orders__wo_id__parts__part_id__return_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      - name: part_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Part Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/PartReturnIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Return Part Api V1 Maintenance Work Orders  Wo Id  Parts  Part Id  Return
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/complete:
+    post:
+      tags:
+      - maintenance
+      summary: Complete
+      description: 'Done: downtime and resolution kept; the plan''s next due set; the asset back in service.'
+      operationId: complete_api_v1_maintenance_work_orders__wo_id__complete_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/WorkOrderCompleteIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Complete Api V1 Maintenance Work Orders  Wo Id  Complete Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/maintenance/work-orders/{wo_id}/cancel:
+    post:
+      tags:
+      - maintenance
+      summary: Cancel
+      operationId: cancel_api_v1_maintenance_work_orders__wo_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: wo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Wo Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/WorkOrderCancelIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Cancel Api V1 Maintenance Work Orders  Wo Id  Cancel Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/assets/{asset_id}/maintenance:
+    get:
+      tags:
+      - maintenance
+      summary: Asset Maintenance
+      operationId: asset_maintenance_api_v1_assets__asset_id__maintenance_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: asset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Asset Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Asset Maintenance Api V1 Assets  Asset Id  Maintenance Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animals/{animal_id}/photos:
+    post:
+      tags:
+      - animal photos
+      summary: Upload
+      operationId: upload_api_v1_animals__animal_id__photos_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Upload Api V1 Animals  Animal Id  Photos Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - animal photos
+      summary: List Photos
+      operationId: list_photos_api_v1_animals__animal_id__photos_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      - name: include_removed
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Removed
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Photos Api V1 Animals  Animal Id  Photos Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/file:
+    get:
+      tags:
+      - animal photos
+      summary: Photo File
+      description: 'The file itself, for an image on the tablet or in the browser: only to a
+
+        signed-in person of the photo''s farm who may see the animals (ADR-009) —
+
+        never a public media URL. A removed photo is gone (404).'
+      operationId: photo_file_api_v1_animal_photos__photo_id__file_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: string
+          default: thumb
+          title: Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/primary:
+    post:
+      tags:
+      - animal photos
+      summary: Make Primary
+      operationId: make_primary_api_v1_animal_photos__photo_id__primary_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Make Primary Api V1 Animal Photos  Photo Id  Primary Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/animal-photos/{photo_id}/remove:
+    post:
+      tags:
+      - animal photos
+      summary: Remove
+      operationId: remove_api_v1_animal_photos__photo_id__remove_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: photo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Photo Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/PhotoRemoveIn'
+              - type: 'null'
+              title: Payload
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Remove Api V1 Animal Photos  Photo Id  Remove Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/approval-requests:
     get:
       tags:
@@ -15643,6 +16677,15 @@ components:
           title: Notes
       type: object
       title: AssetPatch
+    AssignIn:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+      type: object
+      required:
+      - user_id
+      title: AssignIn
     AssignmentCreate:
       properties:
         assignment_type:
@@ -17746,6 +18789,121 @@ components:
       type: object
       title: EmployeeUpdate
       description: Every field optional — a PATCH only changes what it names.
+    EnsileIn:
+      properties:
+        inputs:
+          items:
+            $ref: '#/components/schemas/EnsileInputIn'
+          type: array
+          minItems: 1
+          title: Inputs
+        storage_location_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Storage Location Id
+        new_silo_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: New Silo Name
+        output_feed_product_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Output Feed Product Id
+        output_product_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Output Product Name
+        output_quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Output Quantity
+        unit:
+          type: string
+          title: Unit
+          default: kg
+        ensiled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ensiled At
+        sealed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Sealed At
+        min_fermentation_days:
+          type: integer
+          maximum: 365.0
+          minimum: 0.0
+          title: Min Fermentation Days
+          default: 21
+        target_dry_matter_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Target Dry Matter Pct
+        measured_dry_matter_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Measured Dry Matter Pct
+        density_kg_m3:
+          anyOf:
+          - type: number
+            maximum: 2000.0
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Density Kg M3
+        code:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+          title: Code
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - inputs
+      title: EnsileIn
+      description: '`POST /silage/batches` — lots going into a silo, and the silage that came of them.'
+    EnsileInputIn:
+      properties:
+        feed_lot_id:
+          type: string
+          title: Feed Lot Id
+        quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Quantity
+        unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit
+      type: object
+      required:
+      - feed_lot_id
+      - quantity
+      title: EnsileInputIn
     EscalateIn:
       properties:
         reason:
@@ -18130,6 +19288,87 @@ components:
         (open stock exceptions, v0.8.4); available = usable lot stock −
 
         untraced − reserved for other purposes.'
+    FeedHarvestIn:
+      properties:
+        gross_quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Gross Quantity
+        unit:
+          type: string
+          title: Unit
+          default: kg
+        harvested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Harvested At
+        loss_quantity:
+          type: number
+          minimum: 0.0
+          title: Loss Quantity
+          default: 0
+        loss_reason:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Loss Reason
+        moisture_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Moisture Pct
+        feed_product_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Feed Product Id
+        feed_product_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Feed Product Name
+        grade:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Grade
+        disposition:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Disposition
+          default: ensiling
+        chop_labour_hours:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Chop Labour Hours
+        chop_cost:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Chop Cost
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - gross_quantity
+      title: FeedHarvestIn
+      description: '`POST /crop-plantings/{id}/feed-harvests` — a harvest taken in as the
+
+        farm''s own feed (chopped forage for the silo, for example).'
     FeedLotOut:
       properties:
         id:
@@ -20025,6 +21264,43 @@ components:
       - started_at
       title: IrrigationIn
       description: '`POST /crop-plantings/{id}/irrigation` (CROPS-SCHEMA §8).'
+    LabourIn:
+      properties:
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+        external_provider:
+          anyOf:
+          - type: string
+            maxLength: 180
+          - type: 'null'
+          title: External Provider
+        hours:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Hours
+        cost_amount:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Cost Amount
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+        payment:
+          type: string
+          title: Payment
+          default: pending
+      type: object
+      title: LabourIn
     LactationCorrectIn:
       properties:
         started_at:
@@ -21092,6 +22368,27 @@ components:
       required:
       - animal_id
       title: MembershipIn
+    MeterIn:
+      properties:
+        meter_type:
+          type: string
+          title: Meter Type
+        unit:
+          type: string
+          maxLength: 20
+          minLength: 1
+          title: Unit
+        rollover_value:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Rollover Value
+      type: object
+      required:
+      - meter_type
+      - unit
+      title: MeterIn
     MilkCorrectionIn:
       properties:
         animal_id:
@@ -22983,6 +24280,35 @@ components:
       - parent_animal_id
       - relationship_type
       title: ParentIn
+    PartIn:
+      properties:
+        inventory_item_id:
+          type: string
+          title: Inventory Item Id
+        quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Quantity
+        unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit
+      type: object
+      required:
+      - inventory_item_id
+      - quantity
+      title: PartIn
+    PartReturnIn:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Reason
+      type: object
+      title: PartReturnIn
     PaymentCreate:
       properties:
         sale_ids:
@@ -23144,6 +24470,105 @@ components:
       description: '`PUT /pharmacy/policies/{item_id}` — the farm manager''s own
 
         thresholds (acceptance 3). None leaves a threshold unset.'
+    PhotoRemoveIn:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Reason
+      type: object
+      title: PhotoRemoveIn
+    PhotoUploadIn:
+      properties:
+        data_base64:
+          type: string
+          title: Data Base64
+        content_type:
+          anyOf:
+          - type: string
+            maxLength: 40
+          - type: 'null'
+          title: Content Type
+        taken_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Taken At
+        caption:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Caption
+        make_primary:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Make Primary
+      type: object
+      required:
+      - data_base64
+      title: PhotoUploadIn
+      description: '`POST /animals/{id}/photos` — the picture as base64 (JSON, so it can wait in the tablet''s
+        outbox).'
+    PlanIn:
+      properties:
+        asset_id:
+          type: string
+          title: Asset Id
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+        plan_type:
+          type: string
+          title: Plan Type
+          description: calendar | meter | combined
+        interval_days:
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Interval Days
+        meter_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Meter Id
+        interval_meter_quantity:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Interval Meter Quantity
+        last_done_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Done At
+        warn_days:
+          type: integer
+          maximum: 365.0
+          minimum: 0.0
+          title: Warn Days
+          default: 7
+        instructions:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Instructions
+      type: object
+      required:
+      - asset_id
+      - title
+      - plan_type
+      title: PlanIn
     PolicyDecisionOut:
       properties:
         allowed:
@@ -24795,6 +26220,26 @@ components:
       - loss_percent_default
       - active
       title: RawMaterialOut
+    ReadingIn:
+      properties:
+        reading_value:
+          type: number
+          minimum: 0.0
+          title: Reading Value
+        measured_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Measured At
+        rolled_over:
+          type: boolean
+          title: Rolled Over
+          default: false
+      type: object
+      required:
+      - reading_value
+      title: ReadingIn
     ReassessIn:
       properties:
         signs:
@@ -26074,6 +27519,50 @@ components:
       required:
       - code
       title: SignIn
+    SilageObservationIn:
+      properties:
+        observation_type:
+          type: string
+          title: Observation Type
+        value_numeric:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value Numeric
+        value_text:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Value Text
+        observed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Observed At
+      type: object
+      required:
+      - observation_type
+      title: SilageObservationIn
+      description: '`POST /silage/batches/{id}/observations` — a check at the silo.'
+    SiloOpenIn:
+      properties:
+        opened_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Opened At
+        early_reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Early Reason
+      type: object
+      title: SiloOpenIn
+      description: '`POST /silage/batches/{id}/open` — before it is ready, the manager says why.'
     SkipStepIn:
       properties:
         reason:
@@ -28192,6 +29681,98 @@ components:
       required:
       - reason
       title: WithdrawVersionIn
+    WorkOrderCancelIn:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Reason
+      type: object
+      title: WorkOrderCancelIn
+    WorkOrderCompleteIn:
+      properties:
+        resolution_notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Resolution Notes
+        downtime_minutes:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Downtime Minutes
+        meter_reading:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Meter Reading
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+      type: object
+      title: WorkOrderCompleteIn
+    WorkOrderIn:
+      properties:
+        asset_id:
+          type: string
+          title: Asset Id
+        work_type:
+          type: string
+          title: Work Type
+          description: preventive | corrective | inspection
+        maintenance_plan_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Maintenance Plan Id
+        priority:
+          type: string
+          title: Priority
+          default: medium
+        problem_description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Problem Description
+        scheduled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Scheduled At
+        assigned_to:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Assigned To
+        take_out_of_service:
+          type: boolean
+          title: Take Out Of Service
+          default: false
+      type: object
+      required:
+      - asset_id
+      - work_type
+      title: WorkOrderIn
+    WorkOrderStartIn:
+      properties:
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+      type: object
+      title: WorkOrderStartIn
   securitySchemes:
     HTTPBearer:
       type: http

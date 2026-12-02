@@ -71,7 +71,11 @@ backend_tests() {
   cd "$ROOT/backend"
   local parallel=()
   "$PYTHON" -c "import xdist" 2>/dev/null && parallel=(-n 4)
-  "$PYTHON" -c "import app.main" && "$PYTHON" -m pytest -q tests -p no:cacheprovider "${parallel[@]}"
+  # Parallel workers on SQLite only: the PostgreSQL tests share one database and
+  # drop its schema, so they run serially in the steps below. Left in the
+  # environment here, they raced each other (test_migrations[postgresql]:
+  # NoSuchTableError while inspecting a schema another worker had dropped).
+  "$PYTHON" -c "import app.main" && env -u FARMOS_TEST_POSTGRES_URL "$PYTHON" -m pytest -q tests -p no:cacheprovider "${parallel[@]}"
 }
 step "backend tests (SQLite, incl. OpenAPI + schema artifacts)" backend_tests
 
@@ -103,8 +107,11 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_mouneh_revenue_pg.py tests/test_purchase_payables_pg.py tests/test_procurement_orders_pg.py"
   # v0.8.14 (Package 7): a crop cycle from planting to its margin, and two
   # people taking the last fertiliser or selling the last produce at once.
-  step "crop cycles on PostgreSQL" bash -c \
-    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py"
+  # v0.8.15 (Package 8): the corn silage chain, and two ensilings of the last forage.
+  # v0.8.16 (Package 9): equipment maintenance, and two work orders taking the last filter.
+  # v0.8.17 (Package 10): animal photos, checked and stored by the server.
+  step "crop cycles, silage, equipment and photos on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_crop_cycles_pg.py tests/test_silage_chain_pg.py tests/test_equipment_maintenance_pg.py tests/test_animal_photos_pg.py"
 fi
 
 if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
@@ -112,6 +119,9 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
   # server from the treatment history; the farm's clock for the tablet.
   step "offline milk cleared by the server on PostgreSQL" bash -c \
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_offline_milk_clearance_pg.py"
+  # Final integration acceptance: one farm through every package, on PostgreSQL.
+  step "integration journey on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_integration_journey_pg.py"
 fi
 # --- 2. The app: tablet and web from one codebase --------------------------
 cd "$ROOT/mobile/flutter_app"
