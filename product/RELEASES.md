@@ -1,5 +1,31 @@
 # Releases
 
+## v0.8.23 (2026-12-02) — Crop cycles compared, documents on the records, the tank's lab test
+
+- **How did this crop cycle do, and why?**
+  - A cycle's margin is set against the median of the same crop's other cycles: below, in line or better.
+  - Each figure that is more than 15 % worse is listed with what it cost the margin, costliest first. The figures are yield and margin per m², share lost, price realised, inputs, labour hours and water per unit harvested.
+  - When a comparison can't be made, the app says why rather than filling in numbers: too few other cycles, no area, unpriced inputs or labour, or nothing harvested.
+- **Documents on the farm's records.**
+  - A page can be photographed or picked from the gallery and kept with:
+    - an animal;
+    - a health case;
+    - an expense (the bill or receipt).
+  - Through the API a document can also attach to a purchase order, a supplier, a lab sample, a feed lot, a crop cycle or equipment.
+  - **Accepted files:** PDFs (complete, without scripts, launch actions or embedded files) and photos (re-encoded, camera metadata removed), up to 10 MB.
+  - **Rules:** the same file twice is kept once. A document is served only to people who may see its record. A document can be removed with a reason, never deleted.
+  - Offline, a document waits in the outbox.
+- **The tank's lab test from the Milk page.**
+  - The results entered are cells, bacteria, fat, protein and residue.
+  - The server judges them against the raw-milk limits, and a result over its limit appears in Today's Priorities.
+- **Fixes:**
+  - The Milk page's buttons wrap on a portrait tablet instead of running off the screen.
+
+**The server needs migration `d8f0a2c4e6b7` (documents).**
+- This is a pre-release, not production-ready.
+- It has not been tested on a physical tablet.
+- Progress and remaining gaps are in `docs/PRODUCT-VISION-GAP.md`.
+
 ## v0.8.22 (2026-12-02) — The farm's operating intelligence
 
 What the farm's records say needs a person today, why, and what to do — and whether it worked.

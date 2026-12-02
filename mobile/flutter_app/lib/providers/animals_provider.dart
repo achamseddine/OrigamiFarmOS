@@ -38,6 +38,24 @@ class AnimalsProvider extends ChangeNotifier {
             'results': results,
           }));
 
+  /// The documents of a record (an animal, a health case, an expense…).
+  Future<List<Map<String, dynamic>>> documents(String entityType, String entityId) async {
+    try {
+      final rows = await _api.get('/documents', query: {'entity_type': entityType, 'entity_id': entityId}) as List;
+      return [for (final r in rows) Map<String, dynamic>.from(r as Map)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// A document added to a record (a photographed page, base64); offline it
+  /// waits in the outbox.
+  Future<WriteResult> addDocument({required String entityType, required String entityId, required String docType, required String title,
+          required String dataBase64}) =>
+      _api.write(() => _api.post('/documents', body: {
+            'entity_type': entityType, 'entity_id': entityId, 'doc_type': docType, 'title': title, 'data_base64': dataBase64,
+          }));
+
   /// Why her milk fell: her last days against the weeks before and the
   /// explanations the records support. Read-only; null when it cannot be read.
   Future<Map<String, dynamic>?> milkInvestigation(String animalId) async {

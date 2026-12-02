@@ -46,6 +46,14 @@ void main() {
       'GET /crop-plantings': [planting(closedAt: closedAt)],
       'GET /crop-inputs': inputs,
       'GET /crop-plantings/$cycleId/margin': margin,
+      'GET /crop-plantings/$cycleId/performance': {
+        'peers': 2, 'verdict': 'under',
+        'gaps': [
+          {'metric': 'yield_per_m2', 'label': 'Yield per m²', 'value': 1.58, 'benchmark': 3.03, 'difference_pct': -47.8, 'margin_effect': 551},
+          {'metric': 'loss_pct', 'label': 'Share of the harvest lost', 'value': 25, 'benchmark': 4.8, 'difference_pct': 420.8, 'margin_effect': null},
+        ],
+        'strengths': [], 'unknowns': [],
+      },
       'GET /feed/items?farm_id=farm-origami': items,
     });
     await tester.pumpWidget(farm.app(Scaffold(body: Builder(builder: (context) {
@@ -165,6 +173,12 @@ void main() {
       expect(find.byKey(const ValueKey('cc-margin-unknown')), findsOneWidget);
       expect(find.text('• Some labour was not priced.'), findsOneWidget);
       expect(find.text('• Some inputs have no price: Copper spray.'), findsOneWidget);
+      // Against the other cycles of the crop: the gaps, the costliest first.
+      expect(find.byKey(const ValueKey('cc-performance')), findsOneWidget);
+      expect(find.text('Against the 2 other cycles of this crop'), findsOneWidget);
+      expect(find.text('Below the usual: the gaps below cost the most margin first.'), findsOneWidget);
+      expect(find.textContaining('▼ Yield per m²: 1.58 / 3.03 (-48 %)'), findsOneWidget);
+      expect(find.textContaining('▼ Share of the harvest lost'), findsOneWidget);
     });
 
     testWidgets('closing the cycle is asked first, then sent', (tester) async {

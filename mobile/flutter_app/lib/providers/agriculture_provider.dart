@@ -138,6 +138,16 @@ class AgricultureProvider extends ChangeNotifier {
     }
   }
 
+  /// This cycle against the median of the farm's other cycles of the same
+  /// crop: what is worse, by how much, and what it cost the margin.
+  Future<Map<String, dynamic>?> cyclePerformance(String plantingId) async {
+    try {
+      return (await _api.get('/crop-plantings/$plantingId/performance') as Map).cast<String, dynamic>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Work done on a crop cycle; an input leaves stock at its cost. Queued
   /// offline, it keeps the time it was done ([completedAt]).
   Future<WriteResult> recordWork(String plantingId,

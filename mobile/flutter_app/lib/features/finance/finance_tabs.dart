@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../animals/documents_card.dart';
+import '../../domain/entities/access.dart' show FarmModule;
 import '../../core/i18n/strings.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
@@ -276,6 +278,26 @@ class FinanceExpenseRow extends StatelessWidget {
           ].join(' · '),
           style: FarmTypography.textTheme.bodySmall,
         ),
+        if (!e.pending)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              key: ValueKey('finance-expense-docs-${e.id}'),
+              // Vision gap W7: the bill or receipt, photographed, with its expense.
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (sheetContext) => Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SingleChildScrollView(
+                    child: DocumentsCard(entityType: 'expense', entityId: e.id, moduleCode: FarmModule.finance),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.attach_file, size: 16),
+              label: Text(context.t('docTitleCard')),
+            ),
+          ),
         if (!e.cancelled && !e.pending && ((e.toPay && access.canRecordExpense) || access.canCancelExpense))
           Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
             if (e.toPay && access.canRecordExpense)

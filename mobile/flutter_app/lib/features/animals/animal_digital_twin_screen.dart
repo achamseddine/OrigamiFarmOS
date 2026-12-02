@@ -1,5 +1,6 @@
 import 'animal_photos_card.dart';
 import 'milk_investigation_card.dart';
+import 'documents_card.dart';
 import 'lab_results_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -722,6 +723,8 @@ class _OverviewTab extends StatelessWidget {
         AnimalPhotosCard(animal: animal),
         // Vision gap W4: when her milk fell, what the records say about why.
         MilkInvestigationCard(animalId: animal.id),
+        // Vision gap W7: her documents (vet reports, certificates).
+        DocumentsCard(entityType: 'animal', entityId: animal.id, moduleCode: FarmModule.animals),
         // Vision gap W5: her milk tests from the lab.
         if (animal.species == 'cow' || animal.species == 'goat' || animal.species == 'sheep') LabResultsCard(animalId: animal.id),
         if (quickActions.isNotEmpty) ...[

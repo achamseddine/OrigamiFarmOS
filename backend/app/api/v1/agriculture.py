@@ -484,6 +484,27 @@ def cycle_margin(planting_id: str, db: Session = Depends(get_db), user: models.U
     return cycles.margin(db, cycles.get_cycle(db, planting_id, user.farm_id))
 
 
+@router.get("/crop-plantings/{planting_id}/performance")
+def cycle_performance(planting_id: str, db: Session = Depends(get_db), user: models.User = Depends(_CYCLE_MONEY)) -> dict:
+    """This cycle against the median of the farm's other cycles of the same
+    crop: each figure worse by more than 15 % with what it cost, the largest
+    first; what cannot be compared is said."""
+    from app.services import crop_performance_service as perf
+
+    return perf.explain(db, cycles.get_cycle(db, planting_id, user.farm_id))
+
+
+@router.get("/crops/{crop_id}/cycles-compared")
+def cycles_compared(crop_id: str, db: Session = Depends(get_db), user: models.User = Depends(_CYCLE_MONEY)) -> list[dict]:
+    """The crop's cycles side by side: yield and margin per m², losses, price, inputs, labour, water."""
+    from app.services import crop_performance_service as perf
+
+    crop = db.get(models.Crop, crop_id)
+    if crop is None or getattr(crop, "farm_id", user.farm_id) != user.farm_id:
+        raise HTTPException(status_code=404, detail="Crop not found")
+    return perf.compare(db, user.farm_id, crop_id)
+
+
 @router.post("/crop-plantings/{planting_id}/close")
 def close_cycle(planting_id: str, payload: CycleCloseIn | None = None, db: Session = Depends(get_db),
                 user: models.User = Depends(require_permission(perms.AGRICULTURE, perms.EDIT))) -> dict:

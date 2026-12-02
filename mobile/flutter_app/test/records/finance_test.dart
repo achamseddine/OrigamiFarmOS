@@ -96,6 +96,8 @@ void main() {
       expect(find.text(r'$100.00'), findsWidgets, reason: 'customers owe 60 + 40');
       expect(find.text(r'$150.00'), findsWidgets, reason: 'the farm owes the vet');
       expect(find.byKey(const ValueKey('finance-expense-paid-e1')), findsOneWidget);
+      // Its bill or receipt can be photographed and kept with it (vision gap W7).
+      expect(find.byKey(const ValueKey('finance-expense-docs-e1')), findsOneWidget);
       expect(find.text('Overdue'), findsWidgets);
     });
 

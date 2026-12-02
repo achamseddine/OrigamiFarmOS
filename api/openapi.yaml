@@ -608,6 +608,143 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents:
+    post:
+      tags:
+      - documents
+      summary: Add
+      operationId: add_api_v1_documents_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Add Api V1 Documents Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - documents
+      summary: Listing
+      operationId: listing_api_v1_documents_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entity_type
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Entity Type
+      - name: entity_id
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Entity Id
+      - name: include_removed
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Removed
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Listing Api V1 Documents Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}/file:
+    get:
+      tags:
+      - documents
+      summary: File
+      description: The file, to a signed-in person who may see its record; a removed one is gone.
+      operationId: file_api_v1_documents__document_id__file_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Document Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/documents/{document_id}/remove:
+    post:
+      tags:
+      - documents
+      summary: Remove
+      operationId: remove_api_v1_documents__document_id__remove_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Document Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Remove Api V1 Documents  Document Id  Remove Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/notifications:
     get:
       tags:
@@ -1480,6 +1617,75 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Cycle Margin Api V1 Crop Plantings  Planting Id  Margin Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crop-plantings/{planting_id}/performance:
+    get:
+      tags:
+      - agriculture
+      summary: Cycle Performance
+      description: 'This cycle against the median of the farm''s other cycles of the same
+
+        crop: each figure worse by more than 15 % with what it cost, the largest
+
+        first; what cannot be compared is said.'
+      operationId: cycle_performance_api_v1_crop_plantings__planting_id__performance_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: planting_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Planting Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Cycle Performance Api V1 Crop Plantings  Planting Id  Performance Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/crops/{crop_id}/cycles-compared:
+    get:
+      tags:
+      - agriculture
+      summary: Cycles Compared
+      description: 'The crop''s cycles side by side: yield and margin per m², losses, price, inputs, labour,
+        water.'
+      operationId: cycles_compared_api_v1_crops__crop_id__cycles_compared_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: crop_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Crop Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Cycles Compared Api V1 Crops  Crop Id  Cycles Compared Get
         '422':
           description: Validation Error
           content:
@@ -18731,6 +18937,35 @@ components:
       - diagnosis_code
       title: DiagnosisIn
       description: '`POST /health/cases/{id}/diagnoses` — a diagnostic role only.'
+    DocumentIn:
+      properties:
+        entity_type:
+          type: string
+          maxLength: 40
+          title: Entity Type
+        entity_id:
+          type: string
+          maxLength: 36
+          title: Entity Id
+        doc_type:
+          type: string
+          maxLength: 30
+          title: Doc Type
+        title:
+          type: string
+          maxLength: 200
+          title: Title
+        data_base64:
+          type: string
+          title: Data Base64
+      type: object
+      required:
+      - entity_type
+      - entity_id
+      - doc_type
+      - title
+      - data_base64
+      title: DocumentIn
     DryOffIn:
       properties:
         ended_at:
@@ -27020,6 +27255,16 @@ components:
       - status
       - created_at
       title: ReconciliationOut
+    RemoveIn:
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: RemoveIn
     ReorderAcknowledge:
       properties:
         quantity:

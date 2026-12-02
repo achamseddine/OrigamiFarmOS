@@ -11,6 +11,17 @@ class MilkSalesProvider extends ChangeNotifier {
 
   final ApiClient _api;
 
+  /// The tank's milk test from the lab (cells, bacteria, fat, protein,
+  /// residue); judged against the limits by the server. Offline it waits in
+  /// the outbox.
+  Future<WriteResult> recordTankTest({required DateTime sampledAt, String? lab, required List<Map<String, dynamic>> results}) =>
+      _api.write(() => _api.post('/lab/samples', body: {
+            'sample_type': 'milk_tank',
+            'sampled_at': sampledAt.toUtc().toIso8601String(),
+            if (lab != null && lab.trim().isNotEmpty) 'lab_name': lab.trim(),
+            'results': results,
+          }));
+
   MilkTank tank = MilkTank.empty;
   List<MilkSale> sales = [];
   List<MilkTankAdjustment> adjustments = [];

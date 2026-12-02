@@ -1,4 +1,28 @@
-# Next-session handoff (2026-12-02)
+# Next-session handoff (2026-12-02, v0.8.22)
+
+## Current state
+- **v0.8.22 merged:** [PR #48](https://github.com/achamseddine/OrigamiFarmOS/pull/48), merge commit `88e7002`, on
+  `claude/origami-farmos-tablet-mvp-u88i3e`. The builds `tablet-v0.8.22-build-*` and `web-v0.8.22-build-*` are published
+  from that commit.
+  - **W1:** the command center.
+  - **W2:** least-cost drafts against stock.
+  - **W3:** purchase proposals.
+  - **W4:** the milk-drop investigation.
+  - **W5:** lab and quality.
+  - **Migrations:** `b4d6f8a0c2e3` and `c6e8a0b2d4f5`.
+- **In progress for v0.8.23:** [PR #49](https://github.com/achamseddine/OrigamiFarmOS/pull/49), branch `claude/w6-crop-comparison`.
+  - **W6:** crop cycle performance.
+  - **W7:** documents, with migration `d8f0a2c4e6b7`. The card is on animals, health cases and expenses.
+  - **Tank lab test** from the Milk page.
+- **Live backlog:** `docs/PRODUCT-VISION-GAP.md`. Every workflow there lists what was tested and what is still incomplete.
+- **Next executable step:**
+  1. Run `scripts/verify-all.sh` with PostgreSQL 16 on PR #49's head.
+  2. Bump the labels to v0.8.23 (workflows, `product/RELEASES.md`).
+  3. Merge when CI is green.
+  4. Then the next backlog item: personnel (attendance, labour cost), or the follow-ups listed per workflow.
+- **Not validated by any of this:** a physical tablet, the real farm, production.
+
+## Earlier state (v0.8.21)
 
 ## Released: v0.8.21 (pre-release, not production)
 - **Commit:** `52db364f6502118985f7b6da9bc0e08385913846`, the merge of

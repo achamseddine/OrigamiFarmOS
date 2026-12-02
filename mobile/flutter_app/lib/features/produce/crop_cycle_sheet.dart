@@ -660,7 +660,54 @@ class _MarginViewState extends State<_MarginView> {
                   Text('• ${context.t('ccUnknown_$u').replaceAll('{items}', unpriced.join(', '))}', style: const TextStyle(fontSize: 12.5)),
               ]),
             ),
+          _PerformanceView(planting: widget.planting),
         ]);
+      },
+    );
+  }
+}
+
+/// Vision gap W6: this cycle against the farm's other cycles of the same
+/// crop, the gaps ranked by what they cost the margin.
+class _PerformanceView extends StatefulWidget {
+  const _PerformanceView({required this.planting});
+  final CropPlanting planting;
+
+  @override
+  State<_PerformanceView> createState() => _PerformanceViewState();
+}
+
+class _PerformanceViewState extends State<_PerformanceView> {
+  late final Future<Map<String, dynamic>?> _future = context.read<AgricultureProvider>().cyclePerformance(widget.planting.id);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _future,
+      builder: (context, snap) {
+        final p = snap.data;
+        if (p == null) return const SizedBox.shrink();
+        final small = FarmTypography.textTheme.bodySmall;
+        final gaps = [for (final g in (p['gaps'] as List? ?? const [])) (g as Map).cast<String, dynamic>()];
+        final strengths = [for (final g in (p['strengths'] as List? ?? const [])) (g as Map).cast<String, dynamic>()];
+        final unknowns = [for (final u in (p['unknowns'] as List? ?? const [])) '$u'];
+        final verdict = '${p['verdict']}';
+        String pct(Object? v) => '${(v as num) > 0 ? '+' : ''}${v.toStringAsFixed(0)} %';
+        return Container(
+          key: const ValueKey('cc-performance'),
+          margin: const EdgeInsets.only(top: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.t('ccPerfTitle').replaceAll('{n}', '${p['peers']}'), style: FarmTypography.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(context.t('ccPerf_$verdict'), style: small?.copyWith(
+                color: verdict == 'under' ? FarmColors.danger : (verdict == 'over' ? FarmColors.olive : null))),
+            for (final g in gaps)
+              Text('▼ ${g['label']}: ${_fmt(g['value'] as num)} / ${_fmt(g['benchmark'] as num)} (${pct(g['difference_pct'])})'
+                  '${g['margin_effect'] != null ? ' · \$${_fmt(g['margin_effect'] as num)}' : ''}', style: small),
+            for (final g in strengths) Text('▲ ${g['label']}: ${pct(g['difference_pct'])}', style: small?.copyWith(color: FarmColors.olive)),
+            for (final u in unknowns) Text('• $u', style: small?.copyWith(color: FarmColors.muted)),
+          ]),
+        );
       },
     );
   }

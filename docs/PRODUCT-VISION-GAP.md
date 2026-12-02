@@ -19,21 +19,24 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Health: protocols, emergency, pharmacy | ✅ | Vet-approved protocols, dose rules, stock checks, reassessments. |
 | Reproduction reminders | 🟡 → ✅ (W1) | Dates were on the animal's page only; now in the feed: check due, birth due, dry-off, heat watch. |
 | Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
-| Crop/greenhouse performance | 🟡 | Cycle margin exists; no comparison between cycles or explanation of underperformance. |
+| Crop/greenhouse performance | 🟡 → ✅ (W6) | Each cycle against the median of the same crop's other cycles; gaps ranked by what they cost the margin. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
-| Documents (invoices, certificates, vet reports) | 🔴 | No attachment store beyond animal photos. |
+| Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
 | Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
 
 ## Prioritized backlog
 
+Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cost per worker, linked to tasks and crop/animal work).
+
+
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
-2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
+2. **W2 Feed: stock-aware least-cost.** Done. Approve → activate → mix already works in three existing steps; a single shortcut is low value.
 3. **W3 Procurement proposal from a shortage.** Done (this branch).
 4. **W4 Per-cow milk drop investigation.** Done (this branch).
-5. **W5 Lab and quality.** Done (this branch). Follow-up: tank tests and water from the Milk page in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
-6. **W6 Crop cycle comparison and underperformance explanation.**
-7. **W7 Documents and attachments.**
+5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
+6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
+7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
 
 ## Completed workflows
 
@@ -107,5 +110,31 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 - **Connected:** animals, feed lots, Today's Priorities, the milk-drop investigation, audit log and domain events.
 - **Tested:** `tests/test_lab_quality.py` (4); migration parity and artifacts (11 with the investigation tests); Flutter twin
   card (21 with the layout sweep). Migration `c6e8a0b2d4f5`.
-- **Still incomplete:** limits are not editable per farm yet; tank/water entry has no tablet form; a positive residue raises a
+- **Still incomplete:** limits are not editable per farm yet; the tank test has a form on the Milk page, water samples none yet; a positive residue raises a
   critical item but does not itself hold milk (the milk-safety rules hold milk from treatments, not from lab results).
+
+### W6 — How did this crop cycle do, and why? (branch `claude/w6-crop-comparison`)
+- **Farm problem:** a greenhouse cycle's margin was a number with nothing to compare it to; a weak cycle looked like bad luck.
+- **The user can now:** open a cycle's margin and see it against the farm's other cycles of the same crop: below, in line or
+  better, and each figure worse by more than 15 % with what it cost the margin, the costliest first (EN/AR).
+  `GET /crops/{id}/cycles-compared` lists the crop's cycles side by side.
+- **Origami compares:** yield and margin per m² (planted area, else the field's; m², ha, dunum, acre), the share lost, the price
+  realised, inputs, labour hours and water per unit harvested — against the median of the other cycles with a harvest.
+- **Said, not filled in:** fewer than 2 other cycles (no comparison), no area, unpriced inputs or labour, nothing harvested.
+- **Tested:** `tests/test_crop_performance.py` (2: the weak cycle explained, too few cycles); Flutter `crop_cycles_test.dart` (13).
+- **Still incomplete:** no comparison across farms or seasons' weather; varieties are compared together within a crop.
+
+### W7 — Documents on the farm's records (branch `claude/w6-crop-comparison`)
+- **Farm problem:** the vet's report, the brucellosis certificate and the supplier's delivery note were paper in a drawer, not
+  with the cow or the bill they belong to.
+- **The user can now:** photograph a page (camera or gallery) on the animal's page, give it a title and kind, and find it there
+  later; offline, it waits in the outbox like any record (EN/AR). Through the API, a PDF or photo attaches to an animal, a
+  health case, an expense, a purchase order, a supplier, a lab sample, a feed lot, a crop cycle or equipment.
+- **Origami keeps it safe:** only PDFs (complete, without scripts, launch actions or embedded files) and photos (re-encoded,
+  camera metadata removed), at most 10 MB; the same file twice is one document; served only to a signed-in person who may see
+  the record; removed by an approver with a reason, never deleted (listed as removed, no longer served); audit log and events.
+- **Tested:** `tests/test_documents.py` (9: PDF, photo metadata, refusals, rules, removal, farm isolation); Flutter twin test (10).
+  Migration `d8f0a2c4e6b7`.
+- **Still incomplete:** the tablet card is on animals, health cases and expenses, not yet on purchase orders, suppliers or
+  feed lots; PDFs are listed but opened from the web app (no PDF viewer
+  dependency yet); no text search inside documents.
