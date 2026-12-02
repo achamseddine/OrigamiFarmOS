@@ -11,9 +11,14 @@
 - Both files were built from `52db364`.
 - The APK is signed with the same committed key as earlier builds (`android/signing/debug.keystore`), and its
   application id is unchanged, so it installs over v0.8.20. That is not a production signing key; see the next steps.
-- **GitHub Pages is not live.** The `pages` job of `build-web.yml` failed for `52db364`, as it has on earlier
-  v0.8.20 builds. Pages has probably not been set to "GitHub Actions" in Settings → Pages; this was not confirmed.
-  Use the web zip, or the farm server's `/app/`.
+- **GitHub Pages is not live.**
+  - The `pages` job (`actions/deploy-pages`) of `build-web.yml` failed with HTTP 404 for `52db364`, as it did for
+    v0.8.20.
+  - Pages is not enabled for the repository. To fix it, a repository admin sets **Settings → Pages → Build and
+    deployment → Source: "GitHub Actions"**.
+  - Then re-run the `pages` job of the latest `build-web.yml` run once, or let the next web build deploy.
+  - Note that for a private repository, Pages needs a plan that allows it.
+  - Until then, use the web zip or the farm server's `/app/`. Do not retry the deployment before Pages is enabled.
 
 ## What v0.8.21 contains
 - **Already in v0.8.20** (PR #44, `d642251`): Packages 1–7 and 11–13.
@@ -50,15 +55,19 @@
 - **GitHub Actions on the merge commit `52db364`:**
   - Build tablet APK: passed (run 46818984737);
   - Build web app: the `build` job passed, the `pages` job failed (run 46818984764);
-  - Backend tests: run 46818984793 **failed**: 1019 passed, 1 failed.
-    - The failure was a time-of-day bug in the journey test (`test_integration_journey_pg.py`), not a regression.
-    - It fed Bella "now". When that is within an hour of the demo farm's 08:00 Dairy Herd round (the run was near
-      08:00 Beirut), the server's group/individual overlap guard (I-12) correctly asks for confirmation.
-    - The test now accepts that refusal, asserts it is `feeding_overlap`, and confirms the feeding as additional with
-      a reason, as a worker would. The guard is unchanged.
-    - Reproduced and then passing locally at 09:00 Beirut. The fix touches only the test, so the published APK and
-      web zip are unaffected.
-    - It was merged through the handoff PR, whose backend CI must pass first.
+  - Backend tests: run 46818984793 **failed**: 1,019 passed, 1 failed.
+    - The failure was in `tests/test_integration_journey_pg.py`, at the feeding-event step.
+    - It was a time-of-day bug in the test, not a regression. The test fed Bella "now". The demo farm feeds the
+      Dairy Herd at 08:00, and the run was near 08:00 Beirut, so the server's overlap guard (I-12) correctly returned
+      `feeding_overlap` (fed 14 minutes after the group).
+- **Correction:** [PR #47](https://github.com/achamseddine/OrigamiFarmOS/pull/47), test-only.
+  - The test sends the feeding. If the server refuses it, the test asserts the refusal is `feeding_overlap` and
+    confirms it as a genuine additional feeding with a reason. The production guard is unchanged.
+  - On PostgreSQL 16 it failed at 09:00 Beirut before the fix and passed after it. At 09:32 it passed together with
+    the guard's own tests (`test_feeding_event_integrity.py`, 22 passed).
+  - The backend CI result on PR #47, and on the default-branch commit after its merge, is in the final report of
+    that session.
+  - No `mobile/` change, so no new APK or web build. The v0.8.21 assets stay those built from `52db364`.
 
 ## Not validated (needs a person, a device or the farm)
 - **A physical Android tablet:**
