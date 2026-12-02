@@ -83,6 +83,7 @@ const Map<String, OutboxDescriptor> _byPathPrefix = {
   '/recommendations': (labelKey: 'outboxDecision', moduleCode: FarmModule.aiIntelligence),
   '/notifications': (labelKey: 'outboxNotificationRead', moduleCode: FarmModule.morningOperations),
   '/employees': (labelKey: 'outboxEmployee', moduleCode: FarmModule.employees),
+  '/attendance': (labelKey: 'outboxAttendance', moduleCode: FarmModule.employees),
   '/mouneh/products': (labelKey: 'outboxMounehProduct', moduleCode: FarmModule.mounehProduction),
   '/mouneh/raw-materials': (labelKey: 'outboxRawMaterial', moduleCode: FarmModule.mounehInventory),
   '/mouneh/batches': (labelKey: 'outboxMounehBatch', moduleCode: FarmModule.mounehProduction),

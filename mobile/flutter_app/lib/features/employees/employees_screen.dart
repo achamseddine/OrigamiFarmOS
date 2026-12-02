@@ -13,6 +13,7 @@ import '../../domain/entities/access.dart';
 import '../../domain/entities/employee.dart';
 import '../../providers/access_provider.dart';
 import '../../providers/employees_provider.dart';
+import 'attendance_card.dart';
 import 'audit_history_screen.dart';
 import 'employee_form.dart';
 import 'permission_matrix.dart';
@@ -80,6 +81,20 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 ),
             ],
           ),
+          // Vision gap W9: who is at work today, and the labour of the month.
+          if (access.canView(FarmModule.employees)) ...[
+            const SizedBox(height: FarmSpacing.md),
+            LayoutBuilder(builder: (context, c) {
+              if (c.maxWidth < 900) {
+                return const Column(children: [AttendanceCard(), SizedBox(height: FarmSpacing.md), LabourCard()]);
+              }
+              return const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 3, child: AttendanceCard()),
+                SizedBox(width: FarmSpacing.md),
+                Expanded(flex: 2, child: LabourCard()),
+              ]);
+            }),
+          ],
           const SizedBox(height: FarmSpacing.md),
           Row(children: [
             FilterChip(
@@ -221,6 +236,14 @@ class _EmployeeCard extends StatelessWidget {
                 onPressed: () => showResponsibilitiesDialog(context, employee),
                 icon: const Icon(Icons.pets_outlined, size: 15),
                 label: Text(context.t('wrButton')),
+              ),
+            // What they are paid, from a date (W9): the approval right.
+            if (access.can(FarmModule.employees, PermissionAction.approve))
+              OutlinedButton.icon(
+                key: ValueKey('pay-${employee.id}'),
+                onPressed: () => showPayRatesDialog(context, employee),
+                icon: const Icon(Icons.payments_outlined, size: 15),
+                label: Text(context.t('payButton')),
               ),
             if (canDelete && employee.active)
               TextButton(

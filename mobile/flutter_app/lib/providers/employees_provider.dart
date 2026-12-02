@@ -3,6 +3,7 @@ import '../api/api_client.dart';
 import '../domain/entities/responsibility.dart';
 import '../domain/entities/employee.dart';
 import '../domain/entities/notification.dart';
+import '../domain/entities/personnel.dart';
 
 /// Employees & Responsibilities (tech spec §8/§9/§11) plus the Audit
 /// History (§23) — both manager-facing, both driven by the same screen.
@@ -133,6 +134,85 @@ class EmployeesProvider extends ChangeNotifier {
     if (result.success) await load();
     return result;
   }
+
+  // ------------------------------------------------------------ attendance (W9)
+  /// The day's sheet: everyone active, with their record of the day or none.
+  List<AttendanceRow> attendance = [];
+  String attendanceDay = '';
+  LabourSummary labour = LabourSummary.empty;
+
+  static String isoDay(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> loadAttendance(DateTime day) async {
+    attendanceDay = isoDay(day);
+    try {
+      final json = await _api.get('/attendance/day', query: {'day': attendanceDay});
+      attendance = json is Map
+          ? [for (final p in (json['people'] as List? ?? const [])) AttendanceRow.fromJson((p as Map).cast<String, dynamic>())]
+          : [];
+    } on ApiException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  /// Present (with hours, if known) or away (absent, leave, sick). Offline
+  /// it waits in the outbox and the row shows it as waiting.
+  Future<WriteResult> recordAttendance(String userId, {required String status, double? hours, String? reason}) async {
+    final day = attendanceDay;
+    final result = await _api.write(() => _api.post('/attendance', body: {
+          'user_id': userId,
+          'work_date': day,
+          'status': status,
+          if (hours != null) 'hours': hours,
+          if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+        }));
+    if (result.success) {
+      final record = AttendanceRecord(
+          id: '${(result.data is Map ? (result.data as Map)['id'] : null) ?? ''}', userId: userId, workDate: day, status: status, hours: hours,
+          reason: reason, pending: result.queued);
+      attendance = [for (final r in attendance) r.userId == userId ? r.withRecord(record) : r];
+      notifyListeners();
+    }
+    return result;
+  }
+
+  /// A wrong day is voided with the reason, then recorded again.
+  Future<WriteResult> voidAttendance(AttendanceRecord record, String reason) async {
+    final result = await _api.write(() => _api.post('/attendance/${record.id}/void', body: {'reason': reason.trim()}));
+    if (result.success) {
+      attendance = [for (final r in attendance) r.userId == record.userId ? r.withRecord(null) : r];
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<void> loadLabour({DateTime? start, DateTime? end}) async {
+    try {
+      labour = LabourSummary.fromJson(await _api.get('/labour/summary', query: {
+        if (start != null) 'start': isoDay(start),
+        if (end != null) 'end': isoDay(end),
+      }));
+    } on ApiException {
+      labour = LabourSummary.empty;
+    }
+    notifyListeners();
+  }
+
+  Future<List<PayRate>> payRates(String employeeId) async {
+    final json = await _api.get('/employees/$employeeId/pay-rates');
+    return json is List ? [for (final r in json) PayRate.fromJson((r as Map).cast<String, dynamic>())] : [];
+  }
+
+  /// A new rate from a date; the server closes the previous one.
+  Future<WriteResult> setPayRate(String employeeId, {required String basis, required double amount, required String currency, required DateTime from}) =>
+      _api.write(() => _api.post('/employees/$employeeId/pay-rates', body: {
+            'basis': basis,
+            'amount': amount,
+            'currency': currency,
+            'valid_from': isoDay(from),
+          }));
 
   Future<void> loadAudit({String? entityType, String? entityId, String? module, String? userId}) async {
     try {

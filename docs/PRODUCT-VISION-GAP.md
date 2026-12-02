@@ -23,11 +23,11 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
-| Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
+| Personnel (attendance, payroll) | 🔴 → 🟡 (W9) | Attendance per day, pay rates, labour hours and cost against booked work, uncovered-duty alerts; no payroll run or payslips. |
 
 ## Prioritized backlog
 
-Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cost per worker, linked to tasks and crop/animal work).
+Next after W9: labour cost per animal group and crop cycle from attendance, or the per-workflow follow-ups below.
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -37,6 +37,7 @@ Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cos
 5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
+8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: a monthly payroll run posted once to expenses; clock-in by the worker's own tablet.
 
 ## Completed workflows
 
@@ -138,3 +139,26 @@ Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cos
 - **Still incomplete:** the tablet card is on animals, health cases and expenses, not yet on purchase orders, suppliers or
   feed lots; PDFs are listed but opened from the web app (no PDF viewer
   dependency yet); no text search inside documents.
+
+### W9 — Who is at work, who is covering, what the labour costs (branch `claude/w9-personnel`)
+- **Farm problem:** a sick milker was found out at milking time; labour cost was a guess, and hours paid were never set
+  against the work they were spent on.
+- **The user can now:** on the Employees page, record today's attendance in one tap per person (present with hours, absent,
+  on leave, sick), correct a wrong day with its reason, read each person's last 30 days (days, hours worked, hours booked on
+  work, cost), and set a pay rate (hourly, daily or monthly, USD or LBP) from a date. Offline, attendance waits in the outbox
+  (EN/AR, tablet and web).
+- **Origami detects:** an absence that leaves a duty with nobody present responsible for it ("Milking of Dairy Herd: nobody
+  today — Karim is sick"), and attendance not recorded by 10:00 for people due at work — only on a farm that records it.
+- **Rules kept:** one record per person and farm day (a database constraint); a retry is one record; a correction is a void
+  with its reason; no future days; times on the day and in order; hours from 0 to 24; no hours on a day away. Rates never
+  edited or back-dated; each day priced at the rate in force; a monthly salary accrues per calendar day (absences are not
+  deducted: the farm's leave policy is not recorded); a day without hours on an hourly rate, or without a rate, is unpriced,
+  never zero. Pay needs the Employees approval right; money in the summary only for that right or Finance.
+- **Connected:** employees and responsibilities, crop operations, equipment work orders and visit rosters (booked hours),
+  Today's Priorities, audit log and events.
+- **Tested:** `tests/test_personnel.py` (6: one record per day and correction, the rules, rates and the summary, monthly
+  accrual, uncovered duties, attendance not recorded); Flutter `attendance_test.dart` (5) and the layout sweep. Migration
+  `e2a4c6e8f0b1`.
+- **Still incomplete:** labour cost is computed, not posted to expenses (cow profitability still reads labour from expenses,
+  so nothing is counted twice); no payroll run, payslips or advances; no worker self clock-in; coverage compares the same
+  scope only (a species-wide responsibility does not cover one group).
