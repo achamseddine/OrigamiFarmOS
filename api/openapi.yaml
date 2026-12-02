@@ -628,6 +628,15 @@ paths:
           description: me | team | unassigned
           title: Assignment
         description: me | team | unassigned
+      - name: include_handled
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Also the items snoozed, dismissed or done (with metadata.handled)
+          default: false
+          title: Include Handled
+        description: Also the items snoozed, dismissed or done (with metadata.handled)
       - name: limit
         in: query
         required: false
@@ -644,6 +653,85 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PrioritiesPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/priorities/{item_id}/actions:
+    post:
+      tags:
+      - priorities
+      summary: Act On Priority
+      description: 'Done, snoozed or dismissed (with a reason). The item must be one the
+
+        person can see; acting needs more than viewing its module, and
+
+        dismissing needs the module''s approval right.'
+      operationId: act_on_priority_api_v1_priorities__item_id__actions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Item Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriorityActionIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Act On Priority Api V1 Priorities  Item Id  Actions Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/priorities/handled:
+    get:
+      tags:
+      - priorities
+      summary: Handled Priorities
+      description: 'What was done about the feed in the last days, and whether it worked:
+
+        `resolved` when the condition is gone, `still_open` when it is not.'
+      operationId: handled_priorities_api_v1_priorities_handled_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 60
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Handled Priorities Api V1 Priorities Handled Get
         '422':
           description: Validation Error
           content:
@@ -24920,6 +25008,29 @@ components:
       - counts_by_module
       - priorities
       title: PrioritiesPage
+    PriorityActionIn:
+      properties:
+        action:
+          type: string
+          title: Action
+          description: done | snoozed | dismissed
+        note:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Note
+        snooze_hours:
+          anyOf:
+          - type: integer
+            maximum: 336.0
+            minimum: 1.0
+          - type: 'null'
+          title: Snooze Hours
+      type: object
+      required:
+      - action
+      title: PriorityActionIn
     PriorityOut:
       properties:
         id:

@@ -102,6 +102,12 @@ class FarmPriority {
 
   bool get isTask => kind == 'task';
 
+  /// What a person last did about this item (done, snoozed, dismissed), when
+  /// the server returns it: an item back in the feed after being handled
+  /// says so.
+  Map<String, dynamic>? get handled => metadata['handled'] is Map ? Map<String, dynamic>.from(metadata['handled'] as Map) : null;
+  bool get stillOpenAfterAction => handled?['still_open_after_action'] == true;
+
   /// The underlying task id, when this priority is one — used to complete
   /// it straight from the card.
   String? get taskId => entityType == 'task' ? entityId : null;

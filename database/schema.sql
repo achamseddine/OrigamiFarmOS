@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 168 tables, 77 secondary indexes.
+-- 169 tables, 78 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -483,6 +483,26 @@ CREATE TABLE nutrition_requirement_sets (
     FOREIGN KEY(species_code) REFERENCES species (code)
 );
 CREATE INDEX ix_nutrition_requirement_sets_farm_id ON nutrition_requirement_sets (farm_id);
+
+CREATE TABLE priority_actions (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    item_key VARCHAR(160) NOT NULL,
+    module_code VARCHAR(40) NOT NULL,
+    entity_type VARCHAR(40),
+    entity_id VARCHAR(80),
+    title VARCHAR(300) NOT NULL,
+    priority VARCHAR(20) NOT NULL,
+    action VARCHAR(20) NOT NULL,
+    note TEXT,
+    hidden_until TIMESTAMP WITH TIME ZONE,
+    acted_by VARCHAR(36) NOT NULL,
+    acted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_priority_actions_action CHECK (action IN ('done', 'snoozed', 'dismissed')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE INDEX ix_priority_actions_item ON priority_actions (farm_id, item_key, acted_at);
 
 CREATE TABLE recommendations (
     id VARCHAR(36) NOT NULL,

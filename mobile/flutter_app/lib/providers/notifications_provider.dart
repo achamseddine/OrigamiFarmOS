@@ -72,6 +72,26 @@ class NotificationsProvider extends ChangeNotifier {
     return (json['priorities'] as List<dynamic>).map((e) => FarmPriority.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// Done, snoozed or dismissed (a dismissal carries its reason). The item
+  /// leaves the list at once; offline, the action waits in the outbox.
+  Future<WriteResult> actOn(FarmPriority item, String action, {String? note, int? snoozeHours}) async {
+    _priorities = _priorities.where((p) => p.id != item.id).toList();
+    notifyListeners();
+    final result = await _api.write(() => _api.post('/priorities/${Uri.encodeComponent(item.id)}/actions', body: {
+          'action': action,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          'snooze_hours': ?snoozeHours,
+        }));
+    if (!result.success) await load();
+    return result;
+  }
+
+  /// The last days' actions and whether they worked (resolved / still_open).
+  Future<List<Map<String, dynamic>>> handled({int days = 7}) async {
+    final rows = await _api.get('/priorities/handled', query: {'days': '$days'});
+    return [for (final r in rows as List) Map<String, dynamic>.from(r as Map)];
+  }
+
   Future<void> markRead(String notificationId) async {
     final index = _notifications.indexWhere((n) => n.id == notificationId);
     if (index == -1 || _notifications[index].isRead) return;

@@ -1,0 +1,55 @@
+# Product vision gap: the live backlog
+
+Baseline v0.8.21 (`78953b5`). The vision chain is: observation → record → analysis → alert → recommended action → decision →
+execution → measured outcome. Each row says where that chain breaks today. Keep this short; update it with every workflow.
+
+Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
+
+## Assessment (2026-12-02)
+
+| Area | Status | Where the chain breaks |
+|---|---|---|
+| Morning command center | 🟡 → ✅ (W1) | The feed had no approvals, held milk, reproduction dates, maintenance or stale cases; alerts could only be opened, not handled, and nothing recorded whether handling worked. |
+| Milk safety (withdrawal, held milk) | ✅ | Judged at milking time; held milk reviewed. Now also visible in the feed (W1). |
+| Feed inventory, numbered mixes, lots | ✅ | Ledger-driven, traced. |
+| Nutrition assessment, least-cost drafts | 🟡 | Drafts ignore **actual available stock** (an ingredient with no stock can be chosen); no "mix proposal" ready for approval from today's stock. |
+| Feed performance (alert → action → outcome) | ✅ | Per monitor; measured outcome exists. |
+| Procurement from shortage | 🟡 | Reorder signals exist, supplier quotes exist; no one-tap "proposal": shortage → best quote → draft purchase order for approval. |
+| Per-cow production anomaly | 🟡 | The recommendation engine sees milk change; it does not join feed lot, health and reproduction into one evidence list with confidence for the cow. |
+| Health: protocols, emergency, pharmacy | ✅ | Vet-approved protocols, dose rules, stock checks, reassessments. |
+| Reproduction reminders | 🟡 → ✅ (W1) | Dates were on the animal's page only; now in the feed: check due, birth due, dry-off, heat watch. |
+| Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
+| Crop/greenhouse performance | 🟡 | Cycle margin exists; no comparison between cycles or explanation of underperformance. |
+| Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
+| Laboratory / quality (milk tests, feed analyses) | 🔴 | No lab sample → result → lot/animal link; nutrition uses book values. |
+| Documents (invoices, certificates, vet reports) | 🔴 | No attachment store beyond animal photos. |
+| Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
+
+## Prioritized backlog
+
+1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
+2. **W2 Feed: stock-aware least-cost and mix proposal.** Least-cost limited to what is in stock (and what can arrive); a ready mix
+   proposal from today's stock for the manager to approve.
+3. **W3 Procurement proposal from a shortage.** Reorder signal → quotes compared → draft purchase order, approval in the feed.
+4. **W4 Per-cow milk drop investigation.** One evidence list (feed lots and mixes, health, reproduction, peers) with confidence and
+   practical next actions, opened from the feed.
+5. **W5 Lab and quality.** Milk quality tests and feed analyses linked to lots, animals and the nutrition model.
+6. **W6 Crop cycle comparison and underperformance explanation.**
+7. **W7 Documents and attachments.**
+
+## Completed workflows
+
+### W1 — Morning command center (branch `claude/gifted-davinci-mu9fjj`)
+- **Farm problem:** the morning screen showed alerts that could only be opened; approvals, held milk, births, dry-offs, pregnancy
+  checks and overdue machine services were scattered over other pages.
+- **The user can now:** see them all in Today's Priorities, each opening its record; mark an alert done, snooze it 4 h or to
+  tomorrow, or dismiss it with a reason (approval right). Offline, the action waits in the outbox.
+- **Origami detects:** pending approvals; milk held for review per animal; pregnancy checks due after service; births due within
+  14 days (urgent ≤ 3 or overdue); dry-offs due; heat watch; maintenance due/overdue; health cases open more than 7 days.
+- **Outcome tracking:** an item marked done comes back after 24 h if its condition is still there, flagged "still open after it was
+  handled"; `GET /priorities/handled` gives each action's outcome (resolved / still open) from the records.
+- **Connected:** approvals, milk safety, reproduction, maintenance, health cases, audit log, domain events.
+- **Tested:** `tests/test_command_center.py` (9: each source, permissions, done/snooze/dismiss, replay, outcome, farm scope);
+  `test/records/priority_actions_test.dart` (3); priorities and farm-scope suites unchanged (125 passed).
+- **Still incomplete:** the outcome is binary (condition gone or not); no per-person "my items" digest notification; snooze is per
+  farm, not per person.

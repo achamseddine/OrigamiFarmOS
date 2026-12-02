@@ -52,6 +52,8 @@ class PriorityCard extends StatelessWidget {
     final language = Localizations.localeOf(context).languageCode;
     final accent = priorityColor(priority.priority);
     final icon = _iconForModule[priority.moduleCode] ?? FarmIcon.warning;
+    // The server decides; this only spares a menu that would be refused.
+    final canAct = access.canCreate(priority.moduleCode) || access.canEdit(priority.moduleCode) || access.can(priority.moduleCode, PermissionAction.approve);
 
     // Paper fill inside the white panel this sits in, like every other row
     // in the product. The card used to carry a border on three sides plus
@@ -109,6 +111,8 @@ class PriorityCard extends StatelessWidget {
                         ),
                         if (priority.isTask)
                           StatusPill(label: context.t('task'), level: FarmStatusLevel.info, dense: true),
+                        if (priority.stillOpenAfterAction)
+                          StatusPill(label: context.t('priorityStillOpen'), level: FarmStatusLevel.watch, dense: true),
                         if (priority.assignedToName != null)
                           Text('· ${priority.assignedToName}', style: const TextStyle(fontSize: 11, color: FarmColors.muted)),
                         if (priority.dueAt != null)
@@ -138,15 +142,91 @@ class PriorityCard extends StatelessWidget {
                     ),
                   ),
                 )
-              else
+              else ...[
+                if (canAct) _ActionsMenu(priority: priority, onChanged: onChanged),
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: ForwardChevron(size: 18, color: FarmColors.muted),
                 ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// Done / remind later / dismiss with a reason — the three things a manager
+/// does with an alert that is not a task. What it opens is still the card
+/// itself; this only records what was done about it.
+class _ActionsMenu extends StatelessWidget {
+  const _ActionsMenu({required this.priority, this.onChanged});
+
+  final FarmPriority priority;
+  final VoidCallback? onChanged;
+
+  Future<void> _run(BuildContext context, String action, {int? snoozeHours}) async {
+    final provider = context.read<NotificationsProvider>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    String? note;
+    if (action == 'dismissed') {
+      note = await _askReason(context);
+      if (note == null || note.trim().isEmpty) return;
+    }
+    final result = await provider.actOn(priority, action, note: note, snoozeHours: snoozeHours);
+    if (!context.mounted) return;
+    messenger?.showSnackBar(SnackBar(
+      content: Text(result.success
+          ? context.t(result.queued ? 'priorityActionQueued' : 'priorityActionSaved')
+          : (result.error ?? 'Could not save')),
+    ));
+    onChanged?.call();
+  }
+
+  Future<String?> _askReason(BuildContext context) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.t('priorityDismissTitle')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 300,
+          decoration: InputDecoration(hintText: dialogContext.t('priorityDismissHint')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.t('cancel'))),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: Text(dialogContext.t('priorityDismiss').replaceAll('…', '')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = context.read<AccessProvider>();
+    return PopupMenuButton<String>(
+      tooltip: context.t('priorityActions'),
+      icon: const Icon(Icons.more_vert, size: 20, color: FarmColors.muted),
+      onSelected: (value) => switch (value) {
+        'done' => _run(context, 'done'),
+        'snooze4' => _run(context, 'snoozed', snoozeHours: 4),
+        'snooze24' => _run(context, 'snoozed', snoozeHours: 24),
+        _ => _run(context, 'dismissed'),
+      },
+      itemBuilder: (menuContext) => [
+        PopupMenuItem(value: 'done', child: Text(menuContext.t('priorityDone'))),
+        PopupMenuItem(value: 'snooze4', child: Text(menuContext.t('prioritySnooze4h'))),
+        PopupMenuItem(value: 'snooze24', child: Text(menuContext.t('prioritySnoozeTomorrow'))),
+        if (access.can(priority.moduleCode, PermissionAction.approve) && priority.priority != 'critical')
+          PopupMenuItem(value: 'dismiss', child: Text(menuContext.t('priorityDismiss'))),
+      ],
     );
   }
 }
