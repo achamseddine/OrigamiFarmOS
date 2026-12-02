@@ -65,8 +65,11 @@
     confirms it as a genuine additional feeding with a reason. The production guard is unchanged.
   - On PostgreSQL 16 it failed at 09:00 Beirut before the fix and passed after it. At 09:32 it passed together with
     the guard's own tests (`test_feeding_event_integrity.py`, 22 passed).
-  - The backend CI result on PR #47, and on the default-branch commit after its merge, is in the final report of
-    that session.
+  - PR #47's own backend run passed: [run 46833775481](https://github.com/achamseddine/OrigamiFarmOS/actions/runs/46833775481).
+  - PR #47 was merged as `3ddb555c3233c462eff71902b8a492efb0d3ad7c`. The backend run on that default-branch commit
+    passed: **1,020 passed, 0 failed**, [run 46845480837](https://github.com/achamseddine/OrigamiFarmOS/actions/runs/46845480837).
+  - An earlier backend run with the same test change (on this PR's first head `03f9de5`) also passed:
+    run 46829308105.
   - No `mobile/` change, so no new APK or web build. The v0.8.21 assets stay those built from `52db364`.
 
 ## Not validated (needs a person, a device or the farm)
