@@ -745,6 +745,317 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/attendance/day:
+    get:
+      tags:
+      - personnel
+      summary: Day Sheet
+      description: Everyone active, with their record of the day or none yet.
+      operationId: day_sheet_api_v1_attendance_day_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Day
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Day Sheet Api V1 Attendance Day Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/attendance:
+    get:
+      tags:
+      - personnel
+      summary: Attendance
+      operationId: attendance_api_v1_attendance_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: start
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Start
+      - name: end
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: End
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+      - name: include_voided
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Voided
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Attendance Api V1 Attendance Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - personnel
+      summary: Record
+      operationId: record_api_v1_attendance_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Record Api V1 Attendance Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/attendance:
+    get:
+      tags:
+      - personnel
+      summary: My Attendance
+      description: A person's own days, whatever their grants.
+      operationId: my_attendance_api_v1_me_attendance_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: start
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Start
+      - name: end
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: End
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response My Attendance Api V1 Me Attendance Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/attendance/{record_id}/void:
+    post:
+      tags:
+      - personnel
+      summary: Void
+      operationId: void_api_v1_attendance__record_id__void_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Record Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Void Api V1 Attendance  Record Id  Void Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/employees/{employee_id}/pay-rates:
+    get:
+      tags:
+      - personnel
+      summary: Pay Rates
+      operationId: pay_rates_api_v1_employees__employee_id__pay_rates_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: employee_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Employee Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Pay Rates Api V1 Employees  Employee Id  Pay Rates Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - personnel
+      summary: Set Pay Rate
+      operationId: set_pay_rate_api_v1_employees__employee_id__pay_rates_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: employee_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Employee Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayRateIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Set Pay Rate Api V1 Employees  Employee Id  Pay Rates Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/labour/summary:
+    get:
+      tags:
+      - personnel
+      summary: Labour Summary
+      operationId: labour_summary_api_v1_labour_summary_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: start
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Start
+      - name: end
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: End
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Labour Summary Api V1 Labour Summary Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/notifications:
     get:
       tags:
@@ -17365,6 +17676,48 @@ components:
       - status
       - created_at
       title: AssignmentOut
+    AttendanceIn:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        work_date:
+          type: string
+          format: date
+          title: Work Date
+        status:
+          type: string
+          title: Status
+          description: present | absent | leave | sick
+        hours:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Hours
+        check_in:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Check In
+        check_out:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Check Out
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Reason
+      type: object
+      required:
+      - user_id
+      - work_date
+      - status
+      title: AttendanceIn
     AuditEventOut:
       properties:
         id:
@@ -24871,6 +25224,35 @@ components:
           title: Reason
       type: object
       title: PartReturnIn
+    PayRateIn:
+      properties:
+        basis:
+          type: string
+          title: Basis
+          description: hourly | daily | monthly
+        amount:
+          type: number
+          title: Amount
+        currency:
+          type: string
+          title: Currency
+          default: USD
+        valid_from:
+          type: string
+          format: date
+          title: Valid From
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - basis
+      - amount
+      - valid_from
+      title: PayRateIn
     PaymentCreate:
       properties:
         sale_ids:
