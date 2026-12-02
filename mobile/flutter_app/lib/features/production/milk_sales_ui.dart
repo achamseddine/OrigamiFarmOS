@@ -359,7 +359,7 @@ class MilkTankCard extends StatelessWidget {
             _Figure(label: context.t('msUnpaid'), value: money(provider.unpaidAmount, tank.currency)),
             if (tank.lastPricePerLiter != null) _Figure(label: context.t('msLastPrice'), value: '${money(tank.lastPricePerLiter!, tank.currency)}/L'),
           ]);
-          final buttons = Wrap(spacing: 8, runSpacing: 8, children: [
+          final buttons = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: [
             if (access.canSellMilk)
               FilledButton.icon(
                 key: const ValueKey('sell-milk'),
@@ -383,7 +383,9 @@ class MilkTankCard extends StatelessWidget {
               ),
           ]);
           if (c.maxWidth < 620) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [figures, const SizedBox(height: 12), buttons]);
-          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [Expanded(child: figures), buttons]);
+          // The buttons get a bounded share of the row so they wrap rather
+          // than run off a portrait tablet.
+          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [Expanded(child: figures), const SizedBox(width: 12), Flexible(child: buttons)]);
         }),
         const SizedBox(height: 14),
         if (recent.isEmpty)
