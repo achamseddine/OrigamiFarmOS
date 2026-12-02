@@ -501,7 +501,7 @@ Future<void> showTankTestDialog(BuildContext context) async {
             TextField(controller: protein, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: dialogContext.t('labProtein'), suffixText: '%')),
             DropdownButtonFormField<String?>(
-              value: residue,
+              initialValue: residue,
               decoration: InputDecoration(labelText: dialogContext.t('labResidue')),
               items: [
                 DropdownMenuItem(value: null, child: Text(dialogContext.t('labNotTested'))),
