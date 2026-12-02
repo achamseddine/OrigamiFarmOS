@@ -86,6 +86,10 @@ class LeastCostCreate(BaseModel):
     # Draft B keeps this far inside every bound (default 3 %).
     margin_pct: float | None = Field(None, ge=0, le=20)
     notes: str | None = Field(None, max_length=2000)
+    # "report": each draft says whether today's stock covers it; "limit": no
+    # ingredient beyond what is available now (on hand less unusable lots,
+    # reservations and open exceptions).
+    stock_mode: str = Field("report", pattern="^(report|limit)$")
 
 
 class LeastCostApprove(BaseModel):

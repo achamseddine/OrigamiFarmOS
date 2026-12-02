@@ -12,7 +12,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Morning command center | 🟡 → ✅ (W1) | The feed had no approvals, held milk, reproduction dates, maintenance or stale cases; alerts could only be opened, not handled, and nothing recorded whether handling worked. |
 | Milk safety (withdrawal, held milk) | ✅ | Judged at milking time; held milk reviewed. Now also visible in the feed (W1). |
 | Feed inventory, numbered mixes, lots | ✅ | Ledger-driven, traced. |
-| Nutrition assessment, least-cost drafts | 🟡 | Drafts ignore **actual available stock** (an ingredient with no stock can be chosen); no "mix proposal" ready for approval from today's stock. |
+| Nutrition assessment, least-cost drafts | 🟡 → ✅ (W2) | Drafts ignored the stock; now each says whether today's stock makes it, and can be limited to it. One-tap "mix this draft now" after approval is still to do. |
 | Feed performance (alert → action → outcome) | ✅ | Per monitor; measured outcome exists. |
 | Procurement from shortage | 🟡 | Reorder signals exist, supplier quotes exist; no one-tap "proposal": shortage → best quote → draft purchase order for approval. |
 | Per-cow production anomaly | 🟡 | The recommendation engine sees milk change; it does not join feed lot, health and reproduction into one evidence list with confidence for the cow. |
@@ -28,8 +28,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 ## Prioritized backlog
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
-2. **W2 Feed: stock-aware least-cost and mix proposal.** Least-cost limited to what is in stock (and what can arrive); a ready mix
-   proposal from today's stock for the manager to approve.
+2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
 3. **W3 Procurement proposal from a shortage.** Reorder signal → quotes compared → draft purchase order, approval in the feed.
 4. **W4 Per-cow milk drop investigation.** One evidence list (feed lots and mixes, health, reproduction, peers) with confidence and
    practical next actions, opened from the feed.
@@ -53,3 +52,14 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
   `test/records/priority_actions_test.dart` (3); priorities and farm-scope suites unchanged (125 passed).
 - **Still incomplete:** the outcome is binary (condition gone or not); no per-person "my items" digest notification; snooze is per
   farm, not per person.
+
+### W2 — Least-cost against today's stock (branch `claude/gifted-davinci-mu9fjj`)
+- **Farm problem:** the cheapest formula could need 300 kg of soy the barn does not have; the manager found out at the mixer.
+- **The user can now:** see under every draft whether today's stock makes it, how many batches, and what is short; switch on
+  "only what is in stock now" so the drafts only use what is available (EN/AR).
+- **Origami detects:** available kg per ingredient from the inventory's one derivation (usable lots less reservations and open
+  exceptions); a stock below a minimum the manager set (refused, named); a batch larger than the whole stock (said plainly). An
+  ingredient whose stock is unknown (unit not convertible) is "unknown", never "covered".
+- **Connected:** feed inventory ledger, least-cost solver, nutrition requirements; the run keeps the stock it was solved against.
+- **Tested:** `tests/test_least_cost_stock.py` (6); least-cost and nutrition suites unchanged (20); Flutter `least_cost_test.dart` (7).
+- **Still incomplete:** stock arriving on open purchase orders is not counted; no one-tap mix from an approved draft.

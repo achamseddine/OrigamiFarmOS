@@ -21504,6 +21504,11 @@ components:
             maxLength: 2000
           - type: 'null'
           title: Notes
+        stock_mode:
+          type: string
+          pattern: ^(report|limit)$
+          title: Stock Mode
+          default: report
       type: object
       required:
       - requirement_set_id
