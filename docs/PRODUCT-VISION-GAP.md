@@ -27,13 +27,16 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 
 ## Prioritized backlog
 
+Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cost per worker, linked to tasks and crop/animal work).
+
+
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
-2. **W2 Feed: stock-aware least-cost.** Done (this branch). Follow-up: start the numbered mix straight from an approved draft.
+2. **W2 Feed: stock-aware least-cost.** Done. Approve → activate → mix already works in three existing steps; a single shortcut is low value.
 3. **W3 Procurement proposal from a shortage.** Done (this branch).
 4. **W4 Per-cow milk drop investigation.** Done (this branch).
-5. **W5 Lab and quality.** Done (this branch). Follow-up: tank tests and water from the Milk page in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
+5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
-7. **W7 Documents and attachments.** Backend and the animal's page done (branch `claude/w6-crop-comparison`). Follow-up: the same card on health cases, expenses and purchase orders; open PDFs in the app.
+7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
 
 ## Completed workflows
 
