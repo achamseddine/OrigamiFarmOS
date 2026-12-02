@@ -22,7 +22,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Crop/greenhouse performance | 🟡 → ✅ (W6) | Each cycle against the median of the same crop's other cycles; gaps ranked by what they cost the margin. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
-| Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on the animal's page only so far. |
+| Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
 | Personnel (attendance, payroll) | 🔴 | Tasks and responsibilities only. |
 
 ## Prioritized backlog
@@ -110,7 +110,7 @@ Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cos
 - **Connected:** animals, feed lots, Today's Priorities, the milk-drop investigation, audit log and domain events.
 - **Tested:** `tests/test_lab_quality.py` (4); migration parity and artifacts (11 with the investigation tests); Flutter twin
   card (21 with the layout sweep). Migration `c6e8a0b2d4f5`.
-- **Still incomplete:** limits are not editable per farm yet; tank/water entry has no tablet form; a positive residue raises a
+- **Still incomplete:** limits are not editable per farm yet; the tank test has a form on the Milk page, water samples none yet; a positive residue raises a
   critical item but does not itself hold milk (the milk-safety rules hold milk from treatments, not from lab results).
 
 ### W6 — How did this crop cycle do, and why? (branch `claude/w6-crop-comparison`)
@@ -135,5 +135,6 @@ Next after v0.8.23: **W9 Personnel** (attendance, absences, labour hours and cos
   the record; removed by an approver with a reason, never deleted (listed as removed, no longer served); audit log and events.
 - **Tested:** `tests/test_documents.py` (9: PDF, photo metadata, refusals, rules, removal, farm isolation); Flutter twin test (10).
   Migration `d8f0a2c4e6b7`.
-- **Still incomplete:** the tablet card is on the animal's page only; PDFs are listed but opened from the web app (no PDF viewer
+- **Still incomplete:** the tablet card is on animals, health cases and expenses, not yet on purchase orders, suppliers or
+  feed lots; PDFs are listed but opened from the web app (no PDF viewer
   dependency yet); no text search inside documents.
