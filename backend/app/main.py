@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.api.v1 import (
+    lab,
     agriculture,
     approvals,
     animals,
@@ -137,6 +138,7 @@ app.include_router(web_client.router)
 app.include_router(auth.router, prefix=api_prefix)
 app.include_router(users.router, prefix=api_prefix)
 app.include_router(employees.router, prefix=api_prefix)
+app.include_router(lab.router, prefix=api_prefix)
 app.include_router(notifications.router, prefix=api_prefix)
 app.include_router(priorities.router, prefix=api_prefix)
 app.include_router(agriculture.router, prefix=api_prefix)

@@ -1,5 +1,44 @@
 # Releases
 
+## v0.8.22 (2026-12-02) — The farm's operating intelligence
+
+What the farm's records say needs a person today, why, and what to do — and whether it worked.
+
+- **Today's Priorities, a command center.**
+  - **Shown in the feed:**
+    - approvals waiting;
+    - milk held for review;
+    - pregnancy checks due;
+    - births due (urgent within 3 days);
+    - dry-offs due;
+    - heat watch;
+    - machine services due or overdue;
+    - health cases open over a week;
+    - cows whose milk fell;
+    - lab results over their limits.
+  - **Acting on an item:** each one opens its record. It can be marked **done**, **snoozed** (4 h, until tomorrow) or **dismissed with a reason** (needs the approval right).
+  - **Outcome:** an item marked done comes back flagged if its condition is still there a day later. `GET /priorities/handled` gives each action's outcome.
+- **Least-cost drafts against today's stock.**
+  - Each draft says whether the barn can make it, how many batches, and what is short.
+  - "Only what is in stock now" limits the drafts to what is available.
+- **From a shortage to a purchase order.**
+  - Quotes are compared on their minimum order, cost and lead time against the days of cover; what is already ordered is subtracted.
+  - One tap drafts the order for approval. A shortage already covered by an order stops alerting.
+- **Why did her milk drop?**
+  - On the cow's page: her last 3 days against the 14 before, with explanations and their evidence and confidence:
+    - missing milkings;
+    - health signs, cases, treatments or a high cell count;
+    - a feed, lot or mix change, or less feed;
+    - heat;
+    - lactation or pregnancy stage;
+    - her group's milk falling too.
+  - What cannot be judged is listed as unknown, and the next checks are given. Never a diagnosis.
+- **Milk tests from the lab.**
+  - Cow, tank, water and feed-lot samples, judged against reference limits (cow SCC 200,000; tank SCC 400,000 and bacteria 100,000; residue positive = critical; aflatoxin B1 5 µg/kg).
+  - A wrong sample is voided with a reason, never edited.
+
+**The server needs migrations `b4d6f8a0c2e3` (priority actions) and `c6e8a0b2d4f5` (lab samples).** This is a pre-release, not production-ready, and has not been tested on a physical tablet. The progress and remaining gaps are in `docs/PRODUCT-VISION-GAP.md`.
+
 ## Integrated release v0.8.21 (2026-12-01) — Packages 8–10 on top of v0.8.20
 
 Corn silage (Package 8), equipment maintenance (Package 9) and animal photos (Package 10), first written as

@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 168 tables, 77 secondary indexes.
+-- 171 tables, 80 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -331,6 +331,29 @@ CREATE TABLE fields (
     FOREIGN KEY(farm_id) REFERENCES farms (id)
 );
 
+CREATE TABLE lab_samples (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    sample_type VARCHAR(20) NOT NULL,
+    subject_type VARCHAR(20) NOT NULL,
+    subject_id VARCHAR(36) NOT NULL,
+    sampled_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    lab_name VARCHAR(120),
+    reference VARCHAR(120),
+    notes TEXT,
+    status VARCHAR(20) NOT NULL,
+    void_reason VARCHAR(300),
+    voided_by VARCHAR(36),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    recorded_by VARCHAR(36) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_lab_samples_type CHECK (sample_type IN ('milk_animal', 'milk_tank', 'water', 'feed_lot')),
+    CONSTRAINT ck_lab_samples_status CHECK (status IN ('recorded', 'voided')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE INDEX ix_lab_samples_subject ON lab_samples (farm_id, subject_type, subject_id, sampled_at);
+
 CREATE TABLE life_stages (
     code VARCHAR(30) NOT NULL,
     species_code VARCHAR(30),
@@ -483,6 +506,26 @@ CREATE TABLE nutrition_requirement_sets (
     FOREIGN KEY(species_code) REFERENCES species (code)
 );
 CREATE INDEX ix_nutrition_requirement_sets_farm_id ON nutrition_requirement_sets (farm_id);
+
+CREATE TABLE priority_actions (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    item_key VARCHAR(160) NOT NULL,
+    module_code VARCHAR(40) NOT NULL,
+    entity_type VARCHAR(40),
+    entity_id VARCHAR(80),
+    title VARCHAR(300) NOT NULL,
+    priority VARCHAR(20) NOT NULL,
+    action VARCHAR(20) NOT NULL,
+    note TEXT,
+    hidden_until TIMESTAMP WITH TIME ZONE,
+    acted_by VARCHAR(36) NOT NULL,
+    acted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_priority_actions_action CHECK (action IN ('done', 'snoozed', 'dismissed')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE INDEX ix_priority_actions_item ON priority_actions (farm_id, item_key, acted_at);
 
 CREATE TABLE recommendations (
     id VARCHAR(36) NOT NULL,
@@ -938,6 +981,18 @@ CREATE TABLE inventory_items (
     FOREIGN KEY(farm_id) REFERENCES farms (id),
     FOREIGN KEY(supplier_id) REFERENCES suppliers (id)
 );
+
+CREATE TABLE lab_results (
+    id VARCHAR(36) NOT NULL,
+    sample_id VARCHAR(36) NOT NULL,
+    analyte_code VARCHAR(30) NOT NULL,
+    value FLOAT,
+    unit VARCHAR(30),
+    qualitative VARCHAR(20),
+    PRIMARY KEY (id),
+    FOREIGN KEY(sample_id) REFERENCES lab_samples (id)
+);
+CREATE INDEX ix_lab_results_sample ON lab_results (sample_id);
 
 CREATE TABLE mouneh_recipes (
     id VARCHAR(36) NOT NULL,

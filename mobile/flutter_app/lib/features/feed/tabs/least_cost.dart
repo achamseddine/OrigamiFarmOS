@@ -143,6 +143,17 @@ class _LeastCostResult extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: d.saving! >= 0 ? FarmColors.success : FarmColors.warning),
             ),
           if (d.changedKg != null) Text(context.t('lcChanged').replaceAll('{kg}', nuKg(d.changedKg!)), style: small),
+          if (d.stockCovered == true)
+            Text(context.t('lcStockCovered').replaceAll('{n}', '${d.batchesFromStock ?? 0}'),
+                key: ValueKey('lc-stock-${d.key}'), style: const TextStyle(fontSize: 12, color: FarmColors.success))
+          else if (d.stockCovered == false)
+            Text(
+              '${context.t('lcStockShort')} ${d.stockShort.map((s) => '${s.$1} ${nuKg(s.$2)} kg').join(', ')}',
+              key: ValueKey('lc-stock-${d.key}'),
+              style: const TextStyle(fontSize: 12, color: FarmColors.warning),
+            )
+          else
+            Text(context.t('lcStockUnknown'), key: ValueKey('lc-stock-${d.key}'), style: small),
           for (final l in d.lines)
             FeedKeyValue(l.name, '${nuKg(l.quantityKg)} kg · ${nuNum(l.inclusionPct)} %${l.cost != null ? ' · ${_money(l.cost!)}' : ''}'),
           if (d.premix != null) FeedKeyValue('${context.t('nuPremix')}: ${d.premix!.name}', '+ ${nuKg(d.premix!.quantityKg)} kg'),
@@ -179,6 +190,7 @@ class _LeastCostDialogState extends State<_LeastCostDialog> {
   String? _setId;
   String? _forageId;
   bool _feedOnly = false;
+  bool _onlyStock = false;
   bool _saving = false;
   String? _error;
   final _conc = TextEditingController();
@@ -218,6 +230,7 @@ class _LeastCostDialogState extends State<_LeastCostDialog> {
       'no_forage': _feedOnly,
       'body_weight_kg': ?parseLocalizedDouble(_weight.text),
       'margin_pct': ?parseLocalizedDouble(_margin.text),
+      'stock_mode': _onlyStock ? 'limit' : 'report',
     });
     if (!mounted) return;
     if (!result.success) {
@@ -273,6 +286,14 @@ class _LeastCostDialogState extends State<_LeastCostDialog> {
           onChanged: (v) => setState(() => _setId = v),
         ),
         number('lc-conc', _conc, context.t('nuConcPerHead'), helper: context.t('nuUnknownHelp')),
+        SwitchListTile(
+          key: const ValueKey('lc-stock-only'),
+          contentPadding: EdgeInsets.zero,
+          value: _onlyStock,
+          onChanged: (v) => setState(() => _onlyStock = v),
+          title: Text(context.t('lcOnlyStock')),
+          subtitle: Text(context.t('lcOnlyStockHelp')),
+        ),
         SwitchListTile(
           key: const ValueKey('lc-only'),
           contentPadding: EdgeInsets.zero,

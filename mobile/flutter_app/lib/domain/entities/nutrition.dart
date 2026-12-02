@@ -272,9 +272,20 @@ class FormulationDraft {
     this.saving,
     this.changedKg,
     required this.nutrients,
+    this.stockCovered,
+    this.batchesFromStock,
+    this.stockShort = const [],
   });
 
   final String key;
+
+  /// Whether today's stock makes this draft: true, false, or null when an
+  /// ingredient's stock is unknown (never assumed).
+  final bool? stockCovered;
+  final int? batchesFromStock;
+
+  /// (name, short kg) for each ingredient the stock cannot cover.
+  final List<(String, double)> stockShort;
 
   /// least_cost | with_margin | least_change
   final String label;
@@ -302,6 +313,11 @@ class FormulationDraft {
       saving: _dn(j['saving']),
       changedKg: _dn(j['changed_kg']),
       nutrients: [for (final n in _maps(j['nutrients'])) RationNutrient.fromJson(n)],
+      stockCovered: (j['stock_check'] as Map?)?['covered'] as bool?,
+      batchesFromStock: ((j['stock_check'] as Map?)?['batches_from_stock'] as num?)?.toInt(),
+      stockShort: [
+        for (final r in _maps((j['stock_check'] as Map?)?['short'])) ('${r['name']}', _d(r['short_kg'])),
+      ],
     );
   }
 }

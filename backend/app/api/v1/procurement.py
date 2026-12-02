@@ -8,6 +8,7 @@ here orders or receives stock.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -143,6 +144,33 @@ def list_orders(order_status: str | None = Query(None, alias="status"), limit: i
     elif order_status:
         stmt = stmt.where(prm.PurchaseOrder.status == order_status)
     return [orders.order_dict(db, po) for po in db.scalars(stmt.order_by(prm.PurchaseOrder.order_date.desc()).limit(limit))]
+
+
+class ProposalOrderIn(BaseModel):
+    supplier_id: str | None = None
+    quantity: float | None = Field(None, gt=0)
+    notes: str | None = Field(None, max_length=1000)
+
+
+@router.get("/proposals")
+def list_proposals(db: Session = Depends(get_db), user: models.User = Depends(_buy_view)) -> list[dict]:
+    """Every feed running short: what is on order already, each supplier's
+    quote for the rest, and the one recommended with why."""
+    from app.services import procurement_proposal_service as proposals
+
+    return proposals.proposals(db, user.farm_id)
+
+
+@router.post("/proposals/{feed_product_id}/order", status_code=status.HTTP_201_CREATED)
+def order_from_proposal(feed_product_id: str, payload: ProposalOrderIn, db: Session = Depends(get_db), user: models.User = Depends(_buy_create)) -> dict:
+    """The proposal as a draft purchase order (the recommended supplier, or
+    the one chosen); approved like any order. Once ordered, the same tap is
+    refused: the shortage is covered."""
+    from app.services import procurement_proposal_service as proposals
+
+    po = proposals.order_from_proposal(db, user, feed_product_id, supplier_id=payload.supplier_id, quantity=payload.quantity, notes=payload.notes)
+    db.commit()
+    return orders.order_dict(db, po)
 
 
 @router.post("/purchase-orders", status_code=status.HTTP_201_CREATED)

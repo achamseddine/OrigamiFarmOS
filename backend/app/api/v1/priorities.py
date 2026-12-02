@@ -7,7 +7,8 @@ behind "Expand".
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,7 +17,7 @@ from app.core import permissions as perms
 from app.db.base import get_db
 from app.domain import models
 from app.schemas.notifications import AuditEventOut, PrioritiesPage
-from app.services import signals_service
+from app.services import command_center_service, signals_service
 
 router = APIRouter(tags=["priorities"])
 
@@ -29,16 +30,13 @@ def list_priorities(
     priority: str | None = Query(default=None, description="critical | high | medium | low | info"),
     kind: str | None = Query(default=None, description="alert | task"),
     assignment: str | None = Query(default=None, description="me | team | unassigned"),
+    include_handled: bool = Query(default=False, description="Also the items snoozed, dismissed or done (with metadata.handled)"),
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> dict:
     permission_map = load_permission_map(db, current_user)
-
-    signals = signals_service.collect_signals(db, current_user.farm_id)
-    signals += signals_service.open_task_signals(db, current_user.farm_id)
-    signals = signals_service.visible_to(signals, permission_map)
-    signals.sort(key=lambda s: s.sort_key())
+    signals = command_center_service.apply_actions(db, current_user.farm_id, _visible(db, current_user, permission_map), include_handled=include_handled)
 
     # Counts describe everything the user can see, so the filter chips can
     # show "High (4)" while the list below shows only one module.
@@ -92,6 +90,55 @@ def list_priorities(
             for s in signals[:limit]
         ],
     }
+
+
+def _visible(db: Session, user: models.User, permission_map: dict) -> list:
+    signals = signals_service.collect_signals(db, user.farm_id)
+    signals += signals_service.open_task_signals(db, user.farm_id)
+    signals = signals_service.visible_to(signals, permission_map)
+    signals.sort(key=lambda s: s.sort_key())
+    return signals
+
+
+class PriorityActionIn(BaseModel):
+    action: str = Field(description="done | snoozed | dismissed")
+    note: str | None = Field(default=None, max_length=1000)
+    snooze_hours: int | None = Field(default=None, ge=1, le=command_center_service.MAX_SNOOZE_HOURS)
+
+
+@router.post("/priorities/{item_id}/actions", status_code=201)
+def act_on_priority(item_id: str, body: PriorityActionIn, db: Session = Depends(get_db),
+                    current_user: models.User = Depends(get_current_user)) -> dict:
+    """Done, snoozed or dismissed (with a reason). The item must be one the
+    person can see; acting needs more than viewing its module, and
+    dismissing needs the module's approval right."""
+    permission_map = load_permission_map(db, current_user)
+    signal = next((s for s in _visible(db, current_user, permission_map) if f"{s.source_type}:{s.source_id}" == item_id), None)
+    if signal is None:
+        raise HTTPException(status_code=404, detail="This item is not in your priorities any more.")
+    rights = permission_map.get(signal.module_code, {})
+    needed = perms.APPROVE if body.action == "dismissed" else None
+    if needed and not rights.get(needed):
+        raise HTTPException(status_code=403, detail="Dismissing needs the approval right of this module; snooze it instead.")
+    if not needed and not any(rights.get(a) for a in (perms.CREATE, perms.EDIT, perms.APPROVE)):
+        raise HTTPException(status_code=403, detail="You can see this item but not act on it.")
+    try:
+        row = command_center_service.act(db, current_user, item_id, signal, action=body.action, note=body.note, snooze_hours=body.snooze_hours)
+    except command_center_service.CommandError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": row.id, "item_id": item_id, "action": row.action, "note": row.note,
+            "hidden_until": row.hidden_until.isoformat() if row.hidden_until else None, "acted_at": row.acted_at.isoformat()}
+
+
+@router.get("/priorities/handled")
+def handled_priorities(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(get_db),
+                       current_user: models.User = Depends(get_current_user)) -> list[dict]:
+    """What was done about the feed in the last days, and whether it worked:
+    `resolved` when the condition is gone, `still_open` when it is not."""
+    permission_map = load_permission_map(db, current_user)
+    current = {f"{s.source_type}:{s.source_id}" for s in _visible(db, current_user, permission_map)}
+    modules = {m for m, r in permission_map.items() if r.get(perms.VIEW)}
+    return command_center_service.history(db, current_user.farm_id, current, days=days, visible_modules=modules)
 
 
 @router.get("/audit", response_model=list[AuditEventOut])

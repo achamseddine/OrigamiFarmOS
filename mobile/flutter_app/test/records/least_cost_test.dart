@@ -16,9 +16,9 @@ void main() {
     'source_reference': 'Farm nutritionist 2026-09', 'status': 'active',
     'values': [{'nutrient_code': 'CP', 'name': 'Crude protein', 'name_ar': 'البروتين الخام', 'min_value': 15, 'max_value': 18, 'unit': '%'}],
   };
-  Map<String, dynamic> draft(String key, String label, double cost, {double? changed}) => {
+  Map<String, dynamic> draft(String key, String label, double cost, {double? changed, Map<String, dynamic>? stock}) => {
         'key': key, 'label': label, 'batch_kg': 1210, 'total_kg': 1210, 'cost': cost, 'cost_per_kg': cost / 1210, 'saving': 420.0 - cost,
-        'changed_kg': changed,
+        'changed_kg': changed, 'stock_check': ?stock,
         'components': [
           {'name': 'Corn grain', 'quantity_kg': 420.0, 'inclusion_pct': 34.71, 'price_per_kg': 0.30, 'cost': 126.0},
           {'name': 'Soybean meal', 'quantity_kg': 300.5, 'inclusion_pct': 24.83, 'price_per_kg': 0.62, 'cost': 186.31},
@@ -30,7 +30,11 @@ void main() {
     'id': 'run-1', 'status': 'drafts', 'created_at': '2026-11-27T08:00:00Z', 'batch_size_kg': 1210,
     'base': {'formula_name': 'Base concentrate', 'version': 1, 'cost_today': 420.0},
     'requirement_set': {'code': 'DAIRY-EARLY', 'version': 1},
-    'drafts': [draft('A', 'least_cost', 400.0), draft('B', 'with_margin', 405.5), draft('C', 'least_change', 410.2, changed: 96.4)],
+    'drafts': [
+      draft('A', 'least_cost', 400.0, stock: {'covered': true, 'batches_from_stock': 2, 'short': <Object?>[]}),
+      draft('B', 'with_margin', 405.5, stock: {'covered': false, 'batches_from_stock': 0, 'short': [{'name': 'Soybean meal', 'short_kg': 50.5}]}),
+      draft('C', 'least_change', 410.2, changed: 96.4, stock: {'covered': null, 'batches_from_stock': null, 'short': <Object?>[]}),
+    ],
     'infeasible': [], 'missing': [], 'approval': null,
   };
 
@@ -72,6 +76,10 @@ void main() {
     expect(find.text("96.4 kg changed from today's formula"), findsOneWidget);
     expect(find.text('420 kg · 34.71 % · \$126.00'), findsNWidgets(3));
     expect(find.byKey(const ValueKey('lc-approve-A')), findsOneWidget);
+    // Whether today's stock makes each draft: yes, what is short, or unknown (never assumed).
+    expect(find.text("Today's stock makes it: 2 batch(es)"), findsOneWidget);
+    expect(find.text('Short in stock: Soybean meal 50.5 kg'), findsOneWidget);
+    expect(find.text('Stock unknown for an ingredient'), findsOneWidget);
   });
 
   testWidgets('the manager approves one draft, with a reason', (tester) async {
@@ -113,6 +121,7 @@ void main() {
     expect(sent['concentrate_kg_per_head'], 9);
     expect(sent['forages'], [{'feed_product_id': 'fp-corn-silage', 'as_fed_kg': 38}]);
     expect(sent['margin_pct'], 3);
+    expect(sent['stock_mode'], 'report');
   });
 
   testWidgets('infeasible and insufficient data are said, and nothing is offered to approve', (tester) async {

@@ -1,4 +1,6 @@
 import 'animal_photos_card.dart';
+import 'milk_investigation_card.dart';
+import 'lab_results_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/i18n/strings.dart';
@@ -718,6 +720,10 @@ class _OverviewTab extends StatelessWidget {
         const SizedBox(height: FarmSpacing.md),
         // Package 10: her photos, taken on the tablet or in the browser.
         AnimalPhotosCard(animal: animal),
+        // Vision gap W4: when her milk fell, what the records say about why.
+        MilkInvestigationCard(animalId: animal.id),
+        // Vision gap W5: her milk tests from the lab.
+        if (animal.species == 'cow' || animal.species == 'goat' || animal.species == 'sheep') LabResultsCard(animalId: animal.id),
         if (quickActions.isNotEmpty) ...[
           const SizedBox(height: FarmSpacing.md),
           SectionCard(

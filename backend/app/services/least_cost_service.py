@@ -64,6 +64,45 @@ def price_of(db: Session, product: fm.FeedProduct) -> tuple[float | None, dict]:
     return per_kg, {"source": "price"}
 
 
+def available_kg(db: Session, product: fm.FeedProduct) -> dict:
+    """What can be used now, in kg: the inventory's one availability (usable
+    lots less reservations for other purposes and open exceptions)."""
+    a = inv.availability(db, product)
+    to_kg = (lambda q: uom.convert(q, product.unit, "kg")) if product.unit and product.unit != "kg" else (lambda q: q)
+    try:
+        return {"feed_product_id": product.id, "name": product.name, "available_kg": round(max(to_kg(a.available), 0.0), 3),
+                "on_hand_kg": round(to_kg(a.on_hand), 3), "unusable_kg": round(to_kg(a.unusable), 3), "reserved_kg": round(to_kg(a.reserved), 3)}
+    except Exception:  # noqa: BLE001 - a unit that does not convert to kg: the stock is unknown, never zero
+        return {"feed_product_id": product.id, "name": product.name, "available_kg": None, "on_hand_kg": None, "unusable_kg": None, "reserved_kg": None,
+                "unknown": f"{product.name} is counted in {product.unit}, which does not convert to kg."}
+
+
+def stock_check(draft: dict, stock: list[dict], premix_stock: dict | None) -> dict:
+    """Whether today's stock makes this draft, what is short, and how many
+    batches it allows. An ingredient whose stock is unknown makes the answer
+    unknown, never yes."""
+    by = {s["feed_product_id"]: s for s in stock}
+    lines = list(draft["components"]) + ([draft["premix"]] if draft.get("premix") else [])
+    if draft.get("premix") and premix_stock:
+        by[premix_stock["feed_product_id"]] = premix_stock
+    rows, batches, unknown = [], None, False
+    for c in lines:
+        s = by.get(c["feed_product_id"]) or {}
+        avail = s.get("available_kg")
+        if avail is None:
+            unknown = True
+            rows.append({"feed_product_id": c["feed_product_id"], "name": c["name"], "needed_kg": c["quantity_kg"], "available_kg": None, "short_kg": None})
+            continue
+        short = round(max(c["quantity_kg"] - avail, 0.0), 1)
+        rows.append({"feed_product_id": c["feed_product_id"], "name": c["name"], "needed_kg": c["quantity_kg"], "available_kg": avail, "short_kg": short})
+        if c["quantity_kg"] > 0:
+            n = int(avail // c["quantity_kg"]) if c["quantity_kg"] else 0
+            batches = n if batches is None else min(batches, n)
+    covered = None if unknown else all(r["short_kg"] == 0 for r in rows)
+    return {"covered": covered, "batches_from_stock": None if unknown else (batches or 0), "lines": rows,
+            "short": [r for r in rows if r["short_kg"]]}
+
+
 def _rounded(xs: list[float], total: float) -> list[float]:
     """To 0.1 kg, the rounding put on the largest so the batch still adds up."""
     out = [round(x, 1) for x in xs]
@@ -75,7 +114,8 @@ def _rounded(xs: list[float], total: float) -> list[float]:
 
 def run(db: Session, user: models.User, *, requirement_set_id: str, base_formula_version_id: str | None = None, candidates: list[dict] | None = None,
         batch_size_kg: float | None = None, concentrate_kg_per_head: float | None = None, forages: list[dict] | None = None, no_forage: bool = False,
-        body_weight_kg: float | None = None, premix: dict | None = None, margin_pct: float | None = None, notes: str | None = None) -> fmm.FormulationRun:
+        body_weight_kg: float | None = None, premix: dict | None = None, margin_pct: float | None = None, notes: str | None = None,
+        stock_mode: str = "report") -> fmm.FormulationRun:
     rs = nut.get_set(db, requirement_set_id, user.farm_id)
     if rs.status != "active":
         raise NutritionError(f"{rs.code} v{rs.version} was replaced by a newer version: use the current one.", 409)
@@ -176,21 +216,41 @@ def run(db: Session, user: models.User, *, requirement_set_id: str, base_formula
         elif abs(body_weight_kg - rs.reference_body_weight_kg) / rs.reference_body_weight_kg > nut.WEIGHT_TOLERANCE:
             missing.append(nut._missing("body_weight_outside_set", f"{body_weight_kg:g} kg is not what {rs.code} is for ({rs.reference_body_weight_kg:g} kg)."))
 
+    if stock_mode not in ("report", "limit"):
+        raise NutritionError("stock_mode is report or limit.", 422)
+    stock = [available_kg(db, f.product) for f in feeds]
+    premix_stock = available_kg(db, premix_feed.product) if premix_feed else None
+    if stock_mode == "limit":
+        for s_ in stock:
+            if s_["available_kg"] is None:
+                missing.append(nut._missing("stock_unknown", s_["unknown"], feed_product_id=s_["feed_product_id"]))
+        limits = [(lo, hi if s_["available_kg"] is None else min(hi, s_["available_kg"] / size * 100)) for (lo, hi), s_ in zip(limits, stock)]
+        short = [f"{f.product.name} ({s_['available_kg']:g} kg)" for (lo, _hi), f, s_ in zip(limits, feeds, stock)
+                 if s_["available_kg"] is not None and lo * size / 100 > s_["available_kg"] + 1e-9]
+        if short:
+            raise NutritionError("Not enough in stock for the minimum you set: " + ", ".join(short) + ". Lower the minimum or use stock_mode report.", 422)
+
     inputs = {"requirement_set_id": rs.id, "base_formula_version_id": base.id if base else None, "candidates": candidates, "batch_size_kg": size,
               "concentrate_kg_per_head": concentrate_kg_per_head, "forages": forages or [], "no_forage": no_forage, "body_weight_kg": body_weight_kg,
-              "premix": premix, "margin_pct": margin, "notes": (notes or "").strip() or None}
+              "premix": premix, "margin_pct": margin, "notes": (notes or "").strip() or None, "stock_mode": stock_mode}
     price_list = [{"feed_product_id": f.product.id, "name": f.product.name, "price_per_kg": p, **o} for f, p, o in zip(feeds, prices, origins)]
     result: dict = {"requirement_set": {"id": rs.id, "code": rs.code, "version": rs.version, "name": rs.name, "species_code": rs.species_code,
                                         "source_reference": rs.source_reference},
                     "base": ({"formula_id": formula.id, "formula_name": formula.name, "version": base.version, "batch_size_kg": sum(base_kg.values())}
                              if base else None),
-                    "batch_size_kg": size, "prices": price_list, "priced_at": now().isoformat(), "missing": missing, "drafts": [], "infeasible": []}
+                    "batch_size_kg": size, "prices": price_list, "priced_at": now().isoformat(), "missing": missing, "drafts": [], "infeasible": [],
+                    "stock_mode": stock_mode, "stock": stock + ([premix_stock] if premix_stock else []), "stock_at": now().isoformat()}
 
     if missing:
         status = "insufficient_data"
     else:
         status = _solve_drafts(db, result, rs, feeds, limits, prices, size, concentrate_kg_per_head, forage_feeds, premix_feed, premix_kg, premix_price or 0.0,
                                margin, base_kg)
+        if status == "infeasible" and stock_mode == "limit" and sum(s_["available_kg"] or 0 for s_ in stock) < size - 1e-9:
+            result["infeasible"].insert(0, {"nutrient_code": None, "detail": f"Only {sum(s_['available_kg'] or 0 for s_ in stock):g} kg of these ingredients are "
+                                                                              f"available for a {size:g} kg batch: buy, or mix a smaller batch."})
+        for d in result["drafts"]:
+            d["stock_check"] = stock_check(d, stock, premix_stock)
     r = fmm.FormulationRun(id=new_id(), farm_id=user.farm_id, requirement_set_id=rs.id, base_formula_version_id=base.id if base else None, status=status,
                            inputs=inputs, result=result, created_by=user.id, created_at=now())
     db.add(r)
