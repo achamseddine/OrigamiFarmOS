@@ -192,11 +192,12 @@ def lab_signals(db: Session, farm_id: str) -> list:
 
 
 def personnel_signals(db: Session, farm_id: str) -> list:
-    from app.services.personnel_service import coverage_signals, missing_attendance_signals
+    from app.services.personnel_service import coverage_signals, missing_attendance_signals, open_shift_signals
 
     from app.services.labour_attribution_service import signals as labour_signals
 
-    return coverage_signals(db, farm_id) + missing_attendance_signals(db, farm_id) + labour_signals(db, farm_id)
+    return (coverage_signals(db, farm_id) + missing_attendance_signals(db, farm_id) + open_shift_signals(db, farm_id)
+            + labour_signals(db, farm_id))
 
 
 SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproduction_signals, stale_case_signals, milk_drop_signals, lab_signals,

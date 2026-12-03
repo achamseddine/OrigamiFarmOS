@@ -6,7 +6,7 @@ double? _num(Object? v) => v is num ? v.toDouble() : null;
 
 class AttendanceRecord {
   const AttendanceRecord({required this.id, required this.userId, required this.workDate, required this.status, this.hours, this.reason,
-      this.state = 'active', this.pending = false});
+      this.state = 'active', this.pending = false, this.checkIn, this.checkOut, this.selfRecorded = false, this.open = false});
 
   final String id;
   final String userId;
@@ -18,6 +18,13 @@ class AttendanceRecord {
   final String state;
   /// Recorded on this tablet and waiting in the outbox.
   final bool pending;
+  /// Clock in / out (W12), in UTC.
+  final DateTime? checkIn;
+  final DateTime? checkOut;
+  /// Clocked in by the person themselves on their tablet.
+  final bool selfRecorded;
+  /// Clocked in, not yet out.
+  final bool open;
 
   bool get present => status == 'present';
 
@@ -30,7 +37,23 @@ class AttendanceRecord {
         reason: j['reason'] as String?,
         state: '${j['state'] ?? 'active'}',
         pending: j['queued'] == true,
+        checkIn: DateTime.tryParse('${j['check_in'] ?? ''}'),
+        checkOut: DateTime.tryParse('${j['check_out'] ?? ''}'),
+        selfRecorded: j['self_recorded'] == true,
+        open: j['open'] == true,
       );
+
+  /// Clocked out at [at] (this tablet's answer until the server's).
+  AttendanceRecord closedAt(DateTime at, {bool pending = false}) => AttendanceRecord(
+      id: id, userId: userId, workDate: workDate, status: status, reason: reason, state: state, pending: pending || this.pending,
+      checkIn: checkIn, checkOut: at, selfRecorded: selfRecorded,
+      hours: checkIn == null ? hours : (at.difference(checkIn!).inMinutes / 60 * 100).round() / 100);
+}
+
+/// HH:MM on this device's clock.
+String clockTime(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
 class AttendanceRow {

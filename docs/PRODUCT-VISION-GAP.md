@@ -23,11 +23,11 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
-| Personnel (attendance, payroll) | 🔴 → 🟡 (W9, W10) | Attendance per day, pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
+| Personnel (attendance, payroll) | 🔴 → 🟡 (W9–W12) | Attendance per day, now also clocked in and out by the worker on their own tablet (W12); pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
 
 ## Prioritized backlog
 
-Next after W11: the per-workflow follow-ups below (water samples in the app, documents on purchase orders, a worker's own clock-in).
+Next after W12: the per-workflow follow-ups below (water samples in the app, documents on purchase orders and suppliers, labour per head over time).
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -37,9 +37,11 @@ Next after W11: the per-workflow follow-ups below (water samples in the app, doc
 5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
-8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: clock-in by the worker's own tablet.
+8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Clock-in by the worker's own tablet: done in W12.
 9. **W10 Labour cost attribution.** Done (branch `claude/w10-labour-attribution`). A payroll run that posts wages to expenses is built on `claude/w10-payroll` but parked: the owner asked for no automatic payroll posting. Follow-up: labour per head over time.
 10. **W11 My work today and dairy labour per litre.** Done (branch `claude/w11-my-work`, stacked on W10).
+11. **W12 Clock in and out on the worker's own tablet.** Done (branch `claude/w12-clock-in`). Follow-up: a farm setting to
+    require the manager's confirmation of self-recorded days; a location or QR check at clock-in.
 
 ## Completed workflows
 
@@ -217,3 +219,29 @@ Next after W11: the per-workflow follow-ups below (water samples in the app, doc
   right); Flutter `my_work_test.dart` (4) and the layout sweep.
 - **Still incomplete:** no clock-in by the worker (attendance is still the manager's); per litre uses every litre milked,
   not saleable litres; no per-head figure yet.
+
+### W12 — Clock in and out on the worker's own tablet (branch `claude/w12-clock-in`)
+- **Farm problem:** attendance was typed by the manager, often late and from memory; hours at work were guessed, so the
+  unallocated hours (W10) and the labour cost were guesses too. A worker could not say they had arrived.
+- **The user can now:** on My Day, a worker taps "Clock in" when they start and "Clock out" when they leave. The time sent is
+  the tablet's at the tap, so a tap made offline keeps its real time and a resend from the outbox is the same record. The
+  shift shows "At work since 06:02 · 3.5 h so far", then "Worked 06:02–14:10 · 8.1 h". On the Employees page the manager sees
+  "In since 06:02" and "Own tablet" on that day, and sets the time out of a shift left open (EN/AR, tablet and web).
+- **Origami detects or calculates:** hours at work from the times in and out (feeding W10's unallocated hours and the pay of
+  the day); a shift clocked in more than 14 h ago and not clocked out — an item on Today's Priorities, because that day's
+  labour cost is partial until the time out is set; a time in the future (a wrong tablet clock); a clock-in over a day the
+  manager recorded absent, on leave or sick.
+- **Rules kept:** clocking in is the day's one attendance record (present, time in); clocking out completes that open
+  record once (time out, hours) and never rewrites it — a wrong day is voided with its reason and recorded again, as in W9.
+  A worker cannot close their own shift more than 14 h after clocking in (that is a forgotten clock-out, not a shift): the
+  manager sets the time they left (Employees edit), up to 24 h, a night shift running past midnight included. A forgotten
+  shift does not block the next day's clock-in. Audit and events: `attendance_clocked_in`, `attendance_clocked_out` (with who
+  closed it).
+- **Connected:** attendance (W9), work time and labour pricing (W10), My work today (W11), Today's Priorities, outbox.
+- **Tested:** `tests/test_clock_in.py` (3: in/out, replay and refusals, the hours in the day sheet, audit and events; future
+  time and a recorded absence; a forgotten shift: item, not blocking, worker refused, manager closes, item gone);
+  `test/records/clock_in_test.dart` (5: in at the tap and out, offline waiting with its time, forgotten shift said, the
+  manager sets the time out, Arabic).
+- **Still incomplete:** no farm setting to turn self clock-in off or require the manager's confirmation (the manager sees
+  "Own tablet" and can void); no location, QR or photo check at clock-in; breaks are not deducted; no clock-in for someone
+  else on a shared tablet (the manager records them as in W9).

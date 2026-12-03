@@ -911,6 +911,123 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/clock-in:
+    post:
+      tags:
+      - personnel
+      summary: Clock In
+      description: 'The signed-in person clocks in: the day''s attendance, present from that
+
+        time. The same tap sent again (an offline replay) is the same record.'
+      operationId: clock_in_api_v1_me_clock_in_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Clock In Api V1 Me Clock In Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/me/clock-out:
+    post:
+      tags:
+      - personnel
+      summary: Clock Out
+      description: Completes the person's open shift with the time out and its hours.
+      operationId: clock_out_api_v1_me_clock_out_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockIn'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Clock Out Api V1 Me Clock Out Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/attendance/{record_id}/clock-out:
+    post:
+      tags:
+      - personnel
+      summary: Close Shift
+      description: 'A shift left open (forgotten clock-out): the manager sets the time out.'
+      operationId: close_shift_api_v1_attendance__record_id__clock_out_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Record Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Close Shift Api V1 Attendance  Record Id  Clock Out Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/clock:
+    get:
+      tags:
+      - personnel
+      summary: My Clock
+      description: Today's record and any shift still open (from an earlier day too).
+      operationId: my_clock_api_v1_me_clock_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response My Clock Api V1 Me Clock Get
+      security:
+      - HTTPBearer: []
   /api/v1/attendance/{record_id}/void:
     post:
       tags:
@@ -18835,6 +18952,17 @@ components:
       - terminology
       - suppressed
       title: CapabilitySetOut
+    ClockIn:
+      properties:
+        at:
+          type: string
+          format: date-time
+          title: At
+          description: The tablet's time at the tap (with its offset); an offline tap keeps its real time
+      type: object
+      required:
+      - at
+      title: ClockIn
     ConditionIn:
       properties:
         condition_type:

@@ -49,6 +49,10 @@ class WorkTimeIn(BaseModel):
     client_ref: str | None = Field(None, max_length=64, description="Generated on the tablet; a resend is the same entry")
 
 
+class ClockIn(BaseModel):
+    at: datetime = Field(description="The tablet's time at the tap (with its offset); an offline tap keeps its real time")
+
+
 class VoidIn(BaseModel):
     reason: str = Field(..., max_length=300)
 
@@ -110,6 +114,49 @@ def record(payload: AttendanceIn, db: Session = Depends(get_db), user: models.Us
                                             hours=payload.hours, check_in=payload.check_in, check_out=payload.check_out, reason=payload.reason))
     db.commit()
     return ps.attendance_dict(rec, _names(db, user.farm_id))
+
+
+# --------------------------------------------- clock in / out (vision gap W12)
+@router.post("/me/clock-in", status_code=status.HTTP_201_CREATED)
+def clock_in(payload: ClockIn, response: Response, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    """The signed-in person clocks in: the day's attendance, present from that
+    time. The same tap sent again (an offline replay) is the same record."""
+    rec, new = _run(lambda: ps.clock_in(db, user, at=payload.at))
+    db.commit()
+    if not new:
+        response.status_code = status.HTTP_200_OK
+    return ps.attendance_dict(rec, {user.id: user.name})
+
+
+@router.post("/me/clock-out")
+def clock_out(payload: ClockIn, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    """Completes the person's open shift with the time out and its hours."""
+    rec = _run(lambda: ps.clock_out_self(db, user, at=payload.at))
+    db.commit()
+    return ps.attendance_dict(rec, {user.id: user.name})
+
+
+@router.post("/attendance/{record_id}/clock-out")
+def close_shift(record_id: str, payload: ClockIn, db: Session = Depends(get_db), user: models.User = Depends(_VOID)) -> dict:
+    """A shift left open (forgotten clock-out): the manager sets the time out."""
+    rec = _run(lambda: ps.get_attendance(db, user.farm_id, record_id))
+    rec, _ = _run(lambda: ps.clock_out(db, user, rec, at=payload.at))
+    db.commit()
+    return ps.attendance_dict(rec, _names(db, user.farm_id))
+
+
+@router.get("/me/clock")
+def my_clock(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    """Today's record and any shift still open (from an earlier day too)."""
+    day = farm_time.today(db, user.farm_id)
+    today = ps.attendance_list(db, user.farm_id, day, day, user_id=user.id)
+    left = ps.open_shift(db, user.farm_id, user.id)
+    names = {user.id: user.name}
+    # A shift open longer than they can close themselves waits for the manager.
+    stale = left is not None and ps.shift_too_long(left)
+    return {"date": day.isoformat(), "today": ps.attendance_dict(today[0], names) if today else None,
+            "open": ps.attendance_dict(left, names) if left and not stale else None,
+            "forgotten": ps.attendance_dict(left, names) if stale else None}
 
 
 @router.post("/attendance/{record_id}/void")

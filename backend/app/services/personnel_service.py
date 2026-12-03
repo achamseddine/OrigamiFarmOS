@@ -78,7 +78,8 @@ def _employee(db: Session, farm_id: str, user_id: str) -> models.User:
 
 # ---------------------------------------------------------------- attendance
 def record_attendance(db: Session, by: models.User, *, user_id: str, work_date: date, status: str, hours: float | None = None,
-                      check_in: datetime | None = None, check_out: datetime | None = None, reason: str | None = None) -> pm.Attendance:
+                      check_in: datetime | None = None, check_out: datetime | None = None, reason: str | None = None,
+                      event: str = "attendance_recorded") -> pm.Attendance:
     if status not in STATUSES:
         raise PersonnelError(f"status must be one of {list(STATUSES)}")
     emp = _employee(db, by.farm_id, user_id)
@@ -123,11 +124,114 @@ def record_attendance(db: Session, by: models.User, *, user_id: str, work_date: 
             db.flush()
     except IntegrityError as exc:  # recorded at the same moment from another tablet
         raise PersonnelError(f"{emp.name} was just recorded for {work_date.isoformat()} by someone else.", 409) from exc
-    write_audit_log(db, farm_id=by.farm_id, user_id=by.id, action="attendance_recorded", entity_type="attendance", entity_id=rec.id,
-                    module_code=MODULE, summary=f"{emp.name} {_said(rec)} on {work_date.isoformat()}")
-    write_event(db, farm_id=by.farm_id, entity_type="attendance", entity_id=rec.id, event_type="attendance_recorded",
-                payload={"user_id": emp.id, "work_date": work_date.isoformat(), "status": status, "hours": hours}, created_by=by.id)
+    said = f"clocked in at {_hm(db, check_in, by.farm_id)}" if event == "attendance_clocked_in" else _said(rec)
+    write_audit_log(db, farm_id=by.farm_id, user_id=by.id, action=event, entity_type="attendance", entity_id=rec.id,
+                    module_code=MODULE, summary=f"{emp.name} {said} on {work_date.isoformat()}")
+    write_event(db, farm_id=by.farm_id, entity_type="attendance", entity_id=rec.id, event_type=event,
+                payload={"user_id": emp.id, "work_date": work_date.isoformat(), "status": status, "hours": hours,
+                         "check_in": check_in.isoformat() if check_in else None}, created_by=by.id)
     return rec
+
+
+# ---------------------------------------------------------------- clock in / out (W12)
+# A person clocks in and out on their own tablet. Clocking in is the day's
+# attendance record (present, time in); clocking out completes that open
+# record once (time out, hours) — it is never rewritten afterwards: a wrong
+# day is voided with the reason and recorded again, as before. The time is
+# the tablet's at the tap, so a clock-in made offline keeps its real time.
+CLOCK_SKEW = timedelta(minutes=5)
+MAX_SHIFT_HOURS = 24
+OPEN_SHIFT_HOURS = 14
+_SAME = timedelta(seconds=1)
+
+
+def _hm(db: Session, t: datetime | None, farm_id: str | None = None) -> str:
+    if t is None:
+        return "?"
+    return ensure_utc(t).strftime("%H:%M") if farm_id is None else ensure_utc(t).astimezone(farm_time.farm_tz(db, farm_id)).strftime("%H:%M")
+
+
+def _not_future(at: datetime, what: str) -> datetime:
+    at = ensure_utc(at)
+    if at > now() + CLOCK_SKEW:
+        raise PersonnelError(f"The time {what} is in the future: check the tablet's date and time.")
+    return at
+
+
+def open_shift(db: Session, farm_id: str, user_id: str) -> pm.Attendance | None:
+    """The person's latest active record with a time in and no time out."""
+    return db.scalar(select(pm.Attendance).where(pm.Attendance.farm_id == farm_id, pm.Attendance.user_id == user_id,
+                                                 pm.Attendance.state == "active", pm.Attendance.status == "present",
+                                                 pm.Attendance.check_in.is_not(None), pm.Attendance.check_out.is_(None))
+                     .order_by(pm.Attendance.work_date.desc()).limit(1))
+
+
+def shift_too_long(rec: pm.Attendance) -> bool:
+    return rec.check_in is not None and now() - ensure_utc(rec.check_in) > timedelta(hours=OPEN_SHIFT_HOURS)
+
+
+def clock_in(db: Session, by: models.User, *, at: datetime) -> tuple[pm.Attendance, bool]:
+    """(record, new). The same tap sent again (an offline replay) is the same record."""
+    at = _not_future(at, "in")
+    tz = farm_time.farm_tz(db, by.farm_id)
+    day = farm_time.local_day(tz, at)
+    existing = db.scalar(select(pm.Attendance).where(pm.Attendance.user_id == by.id, pm.Attendance.work_date == day,
+                                                     pm.Attendance.state == "active"))
+    if existing is not None:
+        if existing.status == "present" and existing.check_in is not None and abs(ensure_utc(existing.check_in) - at) <= _SAME:
+            return existing, False
+        if existing.status == "present" and existing.check_in is not None:
+            raise PersonnelError(f"You already clocked in at {_hm(db, existing.check_in, by.farm_id)} on {day.isoformat()}.", 409)
+        raise PersonnelError(f"You are already recorded {_said(existing)} on {day.isoformat()}. "
+                             "Ask the farm manager to correct it if that is wrong.", 409)
+    # A shift forgotten open on an earlier day does not block today: it stays
+    # open for the manager to close (open_shift_signals), never guessed.
+    rec = record_attendance(db, by, user_id=by.id, work_date=day, status="present", check_in=at, event="attendance_clocked_in")
+    return rec, True
+
+
+def clock_out(db: Session, by: models.User, rec: pm.Attendance, *, at: datetime) -> tuple[pm.Attendance, bool]:
+    """Completes an open shift: time out and the hours between. (record, changed)."""
+    at = _not_future(at, "out")
+    if rec.state != "active" or rec.status != "present" or rec.check_in is None:
+        raise PersonnelError("There is no open shift to clock out of.", 409)
+    if rec.check_out is not None:
+        if abs(ensure_utc(rec.check_out) - at) <= _SAME:
+            return rec, False  # the same tap sent again
+        raise PersonnelError(f"Already clocked out at {_hm(db, rec.check_out, rec.farm_id)}. "
+                             "To correct it, void the day with the reason and record it again.", 409)
+    check_in = ensure_utc(rec.check_in)
+    if at <= check_in:
+        raise PersonnelError(f"The time out must be after the time in ({_hm(db, check_in, rec.farm_id)}).")
+    hours = round((at - check_in).total_seconds() / 3600, 2)
+    if by.id == rec.user_id and hours > OPEN_SHIFT_HOURS:
+        raise PersonnelError(f"That is {hours:g} h after clocking in at {_hm(db, check_in, rec.farm_id)} on {rec.work_date.isoformat()}. "
+                             "If you forgot to clock out, ask the farm manager to set the time you left.")
+    if hours > MAX_SHIFT_HOURS:
+        raise PersonnelError(f"That is {hours:g} h after clocking in — more than {MAX_SHIFT_HOURS} h. "
+                             "Ask the farm manager to record the day with its hours.")
+    rec.check_out, rec.hours = at, hours
+    who = "" if by.id == rec.user_id else f" (closed by {by.name})"
+    write_audit_log(db, farm_id=rec.farm_id, user_id=by.id, action="attendance_clocked_out", entity_type="attendance", entity_id=rec.id,
+                    module_code=MODULE, summary=f"Clocked out at {_hm(db, at, rec.farm_id)} on {rec.work_date.isoformat()}: {hours:g} h{who}"[:500])
+    write_event(db, farm_id=rec.farm_id, entity_type="attendance", entity_id=rec.id, event_type="attendance_clocked_out",
+                payload={"user_id": rec.user_id, "work_date": rec.work_date.isoformat(), "check_out": at.isoformat(), "hours": hours,
+                         "by_self": by.id == rec.user_id}, created_by=by.id)
+    return rec, True
+
+
+def clock_out_self(db: Session, by: models.User, *, at: datetime) -> pm.Attendance:
+    """The person's own clock-out: their open shift; a resend after it was
+    closed at this same time returns that record."""
+    rec = open_shift(db, by.farm_id, by.id)
+    if rec is None:
+        rec = db.scalar(select(pm.Attendance).where(pm.Attendance.farm_id == by.farm_id, pm.Attendance.user_id == by.id,
+                                                    pm.Attendance.state == "active", pm.Attendance.check_out.is_not(None))
+                        .order_by(pm.Attendance.check_out.desc()).limit(1))
+        # Only a recent shift (today's or a night shift's): a replay, or "already clocked out".
+        if rec is None or rec.work_date < farm_time.today(db, by.farm_id) - timedelta(days=1):
+            raise PersonnelError("You have not clocked in.", 409)
+    return clock_out(db, by, rec, at=at)[0]
 
 
 def _said(rec: pm.Attendance) -> str:
@@ -171,7 +275,8 @@ def attendance_dict(rec: pm.Attendance, names: dict[str, str] | None = None) -> 
     return {"id": rec.id, "user_id": rec.user_id, "name": (names or {}).get(rec.user_id), "work_date": rec.work_date.isoformat(),
             "status": rec.status, "hours": rec.hours, "check_in": ensure_utc(rec.check_in).isoformat() if rec.check_in else None,
             "check_out": ensure_utc(rec.check_out).isoformat() if rec.check_out else None, "reason": rec.reason, "state": rec.state,
-            "void_reason": rec.void_reason, "recorded_by": rec.recorded_by}
+            "void_reason": rec.void_reason, "recorded_by": rec.recorded_by, "self_recorded": rec.recorded_by == rec.user_id,
+            "open": rec.state == "active" and rec.status == "present" and rec.check_in is not None and rec.check_out is None}
 
 
 def day_sheet(db: Session, farm_id: str, day: date) -> list[dict]:
@@ -382,3 +487,30 @@ def missing_attendance_signals(db: Session, farm_id: str) -> list:
                    title=f"Attendance not recorded today for {len(missing)} {'person' if len(missing) == 1 else 'people'}",
                    description=f"Due at work today: {', '.join(missing[:8])}{'…' if len(missing) > 8 else ''}. Record who came and who is away.",
                    priority="medium", entity_type="attendance", entity_id=day.isoformat(), metadata={"names": missing})]
+
+
+def open_shift_signals(db: Session, farm_id: str) -> list:
+    """Shifts clocked in more than 14 h ago and not clocked out: the hours of
+    that day are unknown, so its labour cost is partial until someone sets
+    the time out."""
+    from app.services.signals_service import Signal
+
+    rows = db.scalars(select(pm.Attendance).where(pm.Attendance.farm_id == farm_id, pm.Attendance.state == "active",
+                                                  pm.Attendance.status == "present", pm.Attendance.check_in.is_not(None),
+                                                  pm.Attendance.check_out.is_(None)))
+    users = None
+    out = []
+    for r in rows:
+        if not shift_too_long(r):
+            continue
+        if users is None:
+            users = {u.id: u.name for u in db.scalars(select(models.User).where(models.User.farm_id == farm_id))}
+        who = users.get(r.user_id, r.user_id)
+        out.append(Signal(
+            source_type="attendance_open", source_id=r.id, module_code=MODULE, notification_type="attendance_open",
+            title=f"{who} clocked in on {r.work_date.isoformat()} at {_hm(db, r.check_in, farm_id)} and has not clocked out",
+            description="Their hours for that day are unknown, so its labour cost is partial. Set the time they left on the "
+                        "Employees page, or they clock out on their tablet.",
+            priority="medium", entity_type="user", entity_id=r.user_id,
+            metadata={"attendance_id": r.id, "work_date": r.work_date.isoformat(), "check_in": ensure_utc(r.check_in).isoformat()}))
+    return out
