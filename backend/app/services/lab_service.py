@@ -116,6 +116,14 @@ def record(db: Session, user: models.User, *, sample_type: str, subject_id: str 
     db.add(s)
     db.flush()
     flags = [j for j in (judge(sample_type, x) for x in s.results) if j]
+    if sample_type == "milk_animal" and any(r.analyte_code == "RESIDUE" and r.qualitative == "positive" for r in s.results):
+        # Her milk already recorded since the sample was saleable: held for
+        # review (the residue window covers it now), never sold again.
+        from app.services import milk_safety_service as milk_safety
+
+        milk_safety.hold_after_new_withdrawal(db, db.get(models.Animal, sid), starts_at=sampled_at, until=now() + timedelta(seconds=1),
+                                              source=f"a positive residue screen (lab sample of {sampled_at.date().isoformat()})",
+                                              user_id=user.id)
     write_audit_log(db, farm_id=user.farm_id, user_id=user.id, action="lab_sample_recorded", entity_type="lab_sample", entity_id=s.id, module_code=MODULE,
                     summary=f"Lab {sample_type.replace('_', ' ')} for {label}: " + ", ".join(_fmt(x) for x in s.results)[:400])
     write_event(db, farm_id=user.farm_id, entity_type="lab_sample", entity_id=s.id, event_type="lab_sample_recorded",
@@ -136,17 +144,44 @@ def void(db: Session, user: models.User, s: lb.LabSample, *, reason: str) -> lb.
     return s
 
 
+RESIDUE_ACTION = {
+    "milk_animal": "Antibiotic residue found: her milk is kept out of the tank and any sale until a negative retest, and her milk "
+                   "recorded since the sample is held for review. Milk her into a separate container, find the cause with the vet, retest.",
+    "milk_tank": "Antibiotic residue found in the tank: the records hold the tank — no sale or collection until a tank sample tests "
+                 "negative. The tank is not marked as physically closed: close it, keep the collector away, record what is done with "
+                 "its milk (count the tank), test the cows' milk to find the source, then retest the tank.",
+}
+
+
 def judge(sample_type: str, r: lb.LabResult) -> dict | None:
     """The result against the farm's limit, or None when within it or unjudged."""
     if r.analyte_code == "RESIDUE":
         if r.qualitative == "positive":
-            return {"analyte_code": "RESIDUE", "priority": "critical", "limit": "negative",
-                    "action": "Antibiotic residue found: keep this milk out of the tank and out of any sale; find the cause with the vet."}
+            return {"analyte_code": "RESIDUE", "priority": "critical", "limit": "negative", "action": RESIDUE_ACTION[sample_type]}
         return None
     limit = LIMITS.get((sample_type, r.analyte_code))
     if limit is None or r.value is None or r.value <= limit[0]:
         return None
     return {"analyte_code": r.analyte_code, "priority": limit[1], "limit": limit[0], "action": limit[2]}
+
+
+def lot_findings(db: Session, farm_id: str, lot_ids: list[str]) -> dict[str, list[str]]:
+    """Each feed lot's results over the farm's limits: the latest recorded
+    result per analyte (a retest within the limit clears it). Lots with
+    nothing over a limit are left out."""
+    if not lot_ids:
+        return {}
+    latest: dict[tuple[str, str], tuple[lb.LabSample, lb.LabResult]] = {}
+    for s in db.scalars(select(lb.LabSample).where(lb.LabSample.farm_id == farm_id, lb.LabSample.subject_type == "feed_lot",
+                                                   lb.LabSample.subject_id.in_(lot_ids), lb.LabSample.status == "recorded")
+                        .order_by(lb.LabSample.sampled_at)):
+        for r in s.results:
+            latest[(s.subject_id, r.analyte_code)] = (s, r)
+    out: dict[str, list[str]] = {}
+    for (lot_id, _code), (s, r) in latest.items():
+        if judge(s.sample_type, r) is not None:
+            out.setdefault(lot_id, []).append(f"{_fmt(r)} (lab sample of {ensure_utc(s.sampled_at).date().isoformat()})")
+    return out
 
 
 def _fmt(r: lb.LabResult) -> str:
@@ -214,3 +249,15 @@ def signals(db: Session, farm_id: str) -> list:
             priority=flag["priority"], entity_type=entity_type, entity_id=entity_id,
             metadata={"sample_id": s.id, "analyte_code": code, "value": r.value, "qualitative": r.qualitative, "limit": flag["limit"]}))
     return out
+
+
+def tank_residue_hold(db: Session, farm_id: str, at: datetime | None = None) -> lb.LabSample | None:
+    """The tank sample that holds the tank at [at]: the latest tank residue
+    screen taken by then, when it is positive. A later negative tank screen
+    ends the hold; nothing else does (a wrong sample is voided)."""
+    at = ensure_utc(at) if at is not None else now()
+    row = db.execute(select(lb.LabSample, lb.LabResult.qualitative).join(lb.LabResult, lb.LabResult.sample_id == lb.LabSample.id)
+                     .where(lb.LabSample.farm_id == farm_id, lb.LabSample.sample_type == "milk_tank", lb.LabSample.status == "recorded",
+                            lb.LabResult.analyte_code == "RESIDUE", lb.LabSample.sampled_at <= at)
+                     .order_by(lb.LabSample.sampled_at.desc()).limit(1)).first()
+    return row[0] if row is not None and row[1] == "positive" else None

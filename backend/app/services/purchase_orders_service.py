@@ -19,7 +19,7 @@ ingredient lots (GET /feed-lots/{id}/trace).
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -88,6 +88,52 @@ def _next_no(db: Session, model, column, farm_id: str, prefix: str) -> str:
 
 
 # --------------------------------------------------- §4 suppliers' quotes
+QUALITY_DAYS = 365
+HELD_LOT_STATUSES = ("quarantined", "blocked", "recalled")
+
+
+def supplier_quality(db: Session, farm_id: str, supplier_id: str) -> dict:
+    """What the farm's own records say about a supplier's deliveries over the
+    last year: lots received, lots over a lab limit, lots quarantined,
+    blocked or recalled, and lots partly rejected at receipt. No delivery
+    recorded is "unknown", never "good"."""
+    from app.services import lab_service
+
+    since = now() - timedelta(days=QUALITY_DAYS)
+    lots = list(db.scalars(select(fm.FeedLot).where(fm.FeedLot.farm_id == farm_id, fm.FeedLot.supplier_id == supplier_id,
+                                                    fm.FeedLot.received_at >= since).order_by(fm.FeedLot.received_at.desc())))
+    failed = lab_service.lot_findings(db, farm_id, [lot.id for lot in lots])
+    problems = []
+    for lot in lots:
+        why = list(failed.get(lot.id, []))
+        if lot.status in HELD_LOT_STATUSES:
+            why.append(lot.status)
+        if (lot.rejected_quantity or 0) > 0:
+            why.append(f"{lot.rejected_quantity:g} {lot.unit} rejected at receipt")
+        if why:
+            problems.append({"lot_id": lot.id, "lot_code": lot.lot_code, "received_at": ensure_utc(lot.received_at).isoformat(), "why": why})
+    level = "unknown" if not lots else ("concerns" if problems else "no_problems_recorded")
+    return {"level": level, "lots_received": len(lots), "lots_over_lab_limit": sum(1 for lot in lots if lot.id in failed),
+            "lots_held": sum(1 for lot in lots if lot.status in HELD_LOT_STATUSES),
+            "lots_with_rejections": sum(1 for lot in lots if (lot.rejected_quantity or 0) > 0),
+            "problem_lots": problems[:3], "period_days": QUALITY_DAYS}
+
+
+def quality_text(q: dict) -> str:
+    if q["level"] == "unknown":
+        return "no delivery recorded in the last year, so its quality is unknown"
+    if q["level"] == "no_problems_recorded":
+        return f"no problem recorded in its {q['lots_received']} lot(s) of the last year"
+    parts = []
+    if q["lots_over_lab_limit"]:
+        parts.append(f"{q['lots_over_lab_limit']} over a lab limit")
+    if q["lots_held"]:
+        parts.append(f"{q['lots_held']} quarantined, blocked or recalled")
+    if q["lots_with_rejections"]:
+        parts.append(f"{q['lots_with_rejections']} partly rejected at receipt")
+    return f"of its {q['lots_received']} lot(s) in the last year: " + ", ".join(parts)
+
+
 def quotes_for(db: Session, farm_id: str, inventory_item_id: str) -> list[dict]:
     """Who sells this item, and for how much now — cheapest first in USD
     at today's rate — with the price of each supplier's last delivery."""
@@ -107,6 +153,7 @@ def quotes_for(db: Session, farm_id: str, inventory_item_id: str) -> list[dict]:
             last = db.scalar(select(fm.FeedLot).where(fm.FeedLot.feed_product_id == product.id, fm.FeedLot.supplier_id == q.supplier_id,
                                                       fm.FeedLot.unit_cost.is_not(None)).order_by(fm.FeedLot.received_at.desc()).limit(1))
         out.append({**quote_dict(db, q), "unit_price_usd": round(usd, 4) if usd is not None else None,
+                    "quality": supplier_quality(db, farm_id, q.supplier_id),
                     "last_delivery": None if last is None else {"lot_id": last.id, "lot_code": last.lot_code, "unit_cost_usd": last.unit_cost,
                                                                  "unit": product.unit, "received_at": ensure_utc(last.received_at).isoformat()}})
     out.sort(key=lambda d: (d["unit_price_usd"] is None, d["unit_price_usd"] or 0, d["supplier_name"]))

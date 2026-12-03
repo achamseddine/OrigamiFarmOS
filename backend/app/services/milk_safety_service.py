@@ -27,6 +27,10 @@ Withdrawal — the windows a veterinary fact put on her milk:
                 for review; it is not saleable until a veterinarian or the farm
                 manager releases it, saying why — the system never clears it
 
+    a positive antibiotic-residue screen of her milk (lab, W13)
+                      sampled_at → the next negative screen of her milk,
+                      open until then                           recorded
+
 Overlapping medicines are each a window; the milk is clear only outside all
 of them. The windows come from the authorised withdrawal rules the doses
 and prescriptions carry; nothing here computes, shortens or invents one.
@@ -72,13 +76,16 @@ class Window:
     starts_at: datetime | None
     until: datetime
     certainty: str        # recorded | uncertain
+    # No end known yet (a residue found, no negative retest): [until] is a
+    # far horizon only so that it covers every later milking.
+    open: bool = False
 
     def covers(self, at: datetime) -> bool:
         return (self.starts_at is None or self.starts_at <= at) and at < self.until
 
     def to_dict(self) -> dict:
         return {"source": self.source, "source_id": self.source_id, "label": self.label,
-                "starts_at": self.starts_at, "until": self.until, "certainty": self.certainty}
+                "starts_at": self.starts_at, "until": None if self.open else self.until, "open": self.open, "certainty": self.certainty}
 
 
 @dataclass
@@ -89,15 +96,18 @@ class Assessment:
 
     @property
     def until(self) -> datetime | None:
+        """When the last window ends; None when one has no end yet."""
+        if any(w.open for w in self.windows):
+            return None
         return max((w.until for w in self.windows), default=None)
 
     def note(self, name: str) -> str | None:
         if self.status == CLEAR:
             return None
         parts = []
-        for w in sorted(self.windows, key=lambda w: w.until):
+        for w in sorted(self.windows, key=lambda w: (w.open, w.until)):
             since = f"from {w.starts_at.date().isoformat()} " if w.starts_at else ""
-            parts.append(f"{w.label} {since}until {w.until.date().isoformat()}")
+            parts.append(f"{w.label} {since}" + ("until a negative retest" if w.open else f"until {w.until.date().isoformat()}"))
         head = (f"{name} was under withdrawal when milked ({self.at.date().isoformat()})"
                 if self.status == WITHDRAWAL else
                 f"{name}'s withdrawal at this milking ({self.at.date().isoformat()}) cannot be confirmed from her records")
@@ -188,10 +198,38 @@ def windows(db: Session, animal: models.Animal) -> list[Window]:
     return out
 
 
+# A residue window with no negative retest yet reaches this far.
+OPEN_ENDED = timedelta(days=3650)
+
+
+def residue_windows(db: Session, animal: models.Animal) -> list[Window]:
+    """A positive antibiotic-residue screen of her milk withholds her milk
+    from the moment of that sample until a later screen of her milk is
+    negative — the lab result is the dated fact, as a dose is. Nothing here
+    decides that she is clear: only a negative retest ends the window (a
+    sample entered wrongly is voided with its reason)."""
+    from app.domain import lab_models as lb
+
+    rows = db.execute(select(lb.LabSample.id, lb.LabSample.sampled_at, lb.LabResult.qualitative)
+                      .join(lb.LabResult, lb.LabResult.sample_id == lb.LabSample.id)
+                      .where(lb.LabSample.farm_id == animal.farm_id, lb.LabSample.subject_type == "animal", lb.LabSample.subject_id == animal.id,
+                             lb.LabSample.status == "recorded", lb.LabResult.analyte_code == "RESIDUE")
+                      .order_by(lb.LabSample.sampled_at)).all()
+    out = []
+    for i, (sample_id, at, result) in enumerate(rows):
+        if result != "positive":
+            continue
+        at = ensure_utc(at)
+        negative = next((ensure_utc(t) for _, t, r in rows[i + 1:] if r == "negative" and ensure_utc(t) > at), None)
+        out.append(Window(source="lab_residue", source_id=sample_id, starts_at=at, until=negative or at + OPEN_ENDED, certainty="recorded",
+                          label=f"Antibiotic residue positive (lab sample of {at.date().isoformat()})", open=negative is None))
+    return out
+
+
 def assess(db: Session, animal: models.Animal, at: datetime | None) -> Assessment:
     """The withdrawal status of a milking at [at] (now when not given)."""
     at = ensure_utc(at) if at is not None else now()
-    covering = [w for w in windows(db, animal) if w.covers(at)]
+    covering = [w for w in windows(db, animal) + residue_windows(db, animal) if w.covers(at)]
     recorded = [w for w in covering if w.certainty == "recorded"]
     if recorded:
         return Assessment(WITHDRAWAL, at, recorded)

@@ -37,6 +37,8 @@ def list_priorities(
 ) -> dict:
     permission_map = load_permission_map(db, current_user)
     signals = command_center_service.apply_actions(db, current_user.farm_id, _visible(db, current_user, permission_map), include_handled=include_handled)
+    # Several findings about one animal are one situation (W13).
+    signals = command_center_service.connect(signals)
 
     # Counts describe everything the user can see, so the filter chips can
     # show "High (4)" while the list below shows only one module.
@@ -113,7 +115,11 @@ def act_on_priority(item_id: str, body: PriorityActionIn, db: Session = Depends(
     person can see; acting needs more than viewing its module, and
     dismissing needs the module's approval right."""
     permission_map = load_permission_map(db, current_user)
-    signal = next((s for s in _visible(db, current_user, permission_map) if f"{s.source_type}:{s.source_id}" == item_id), None)
+    visible = _visible(db, current_user, permission_map)
+    related = command_center_service.children(visible, item_id)
+    if related:
+        return _act_on_connected(db, current_user, permission_map, item_id, related, body)
+    signal = next((s for s in visible if f"{s.source_type}:{s.source_id}" == item_id), None)
     if signal is None:
         raise HTTPException(status_code=404, detail="This item is not in your priorities any more.")
     rights = permission_map.get(signal.module_code, {})
@@ -128,6 +134,32 @@ def act_on_priority(item_id: str, body: PriorityActionIn, db: Session = Depends(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"id": row.id, "item_id": item_id, "action": row.action, "note": row.note,
             "hidden_until": row.hidden_until.isoformat() if row.hidden_until else None, "acted_at": row.acted_at.isoformat()}
+
+
+def _act_on_connected(db: Session, user: models.User, permission_map: dict, item_id: str, related: list, body: PriorityActionIn) -> dict:
+    """A situation (several findings about one animal) acted on as one: the
+    action is recorded on each finding the person may act on, so each keeps
+    its own outcome — the milk drop is resolved when her milk is back, the
+    lab item when the retest is in range."""
+    if body.action == "dismissed" and any(s.priority == "critical" for s in related):
+        raise HTTPException(status_code=422, detail="A critical finding is part of this: handle it, or snooze it for a while.")
+    rows = []
+    for s in related:
+        rights = permission_map.get(s.module_code, {})
+        allowed = rights.get(perms.APPROVE) if body.action == "dismissed" else any(rights.get(a) for a in (perms.CREATE, perms.EDIT, perms.APPROVE))
+        if not allowed:
+            continue
+        try:
+            rows.append(command_center_service.act(db, user, f"{s.source_type}:{s.source_id}", s, action=body.action, note=body.note,
+                                                   snooze_hours=body.snooze_hours))
+        except command_center_service.CommandError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not rows:
+        raise HTTPException(status_code=403, detail="You can see these findings but not act on them.")
+    first = rows[0]
+    return {"id": first.id, "item_id": item_id, "action": first.action, "note": first.note,
+            "hidden_until": first.hidden_until.isoformat() if first.hidden_until else None, "acted_at": first.acted_at.isoformat(),
+            "items": [r.item_key for r in rows]}
 
 
 @router.get("/priorities/handled")

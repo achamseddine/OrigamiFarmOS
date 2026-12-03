@@ -160,6 +160,14 @@ class _SellMilkDialogState extends State<_SellMilkDialog> {
               TextButton(onPressed: () => _liters.text = litres(tank.balanceL), child: Text(context.t('msSellAll'))),
           ]),
         ),
+        if (tank.residueHoldSince != null) ...[
+          const SizedBox(height: 10),
+          NoticeBanner(
+            key: const ValueKey('sell-residue-hold'),
+            title: context.t('msResidueHoldTitle'),
+            text: context.t('msResidueHold').replaceAll('{d}', tank.residueHoldSince!.substring(0, 10)),
+          ),
+        ],
         const SizedBox(height: 14),
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -485,6 +493,7 @@ Future<void> showTankTestDialog(BuildContext context) async {
   final scc = TextEditingController(), tbc = TextEditingController(), fat = TextEditingController(), protein = TextEditingController();
   final lab = TextEditingController();
   String? residue;
+  var day = DateTime.now();
   final ok = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
@@ -492,6 +501,12 @@ Future<void> showTankTestDialog(BuildContext context) async {
         title: Text(dialogContext.t('labTankTest')),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: RecordDateButton(
+                  key: const ValueKey('tank-sampled-on'), label: dialogContext.t('labSampledOn'), value: day, maxDaysBack: 90,
+                  onPicked: (d) => setLocal(() => day = d)),
+            ),
             TextField(key: const ValueKey('tank-scc'), controller: scc, keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: dialogContext.t('labScc'), suffixText: 'cells/mL')),
             TextField(key: const ValueKey('tank-tbc'), controller: tbc, keyboardType: TextInputType.number,
@@ -529,7 +544,7 @@ Future<void> showTankTestDialog(BuildContext context) async {
     if (residue != null) {'analyte_code': 'RESIDUE', 'qualitative': residue},
   ];
   if (results.isEmpty) return;
-  final result = await context.read<MilkSalesProvider>().recordTankTest(sampledAt: DateTime.now(), lab: lab.text, results: results);
+  final result = await context.read<MilkSalesProvider>().recordTankTest(sampledAt: sampledAtFor(day), lab: lab.text, results: results);
   if (!context.mounted) return;
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
     content: Text(result.success ? context.t(result.queued ? 'priorityActionQueued' : 'priorityActionSaved') : (result.error ?? 'Could not save')),

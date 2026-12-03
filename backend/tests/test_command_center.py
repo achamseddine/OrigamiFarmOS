@@ -86,8 +86,10 @@ class TestWhatTheFeedNowSees:
         assert r.status_code == 201, r.text
         assert _item(_feed(client), "pregnancy_check_due", r.json()["breeding"]["id"], entity_id="cow-214")
         # Clover, in milk, expected to calve in two days: the birth is urgent and the dry-off is overdue.
+        # Days to due are calendar days, so the due date is two dates ahead (not now + 54 h, which is a third
+        # date when the test runs after 18:00 UTC).
         ep = rm.PregnancyEpisode(id=new_id(), farm_id="farm-origami", animal_id="cow-clover", status="active",
-                                 estimated_conception_at=_now() - timedelta(days=278), expected_due_date=_now() + timedelta(days=2, hours=6), source="test")
+                                 estimated_conception_at=_now() - timedelta(days=278), expected_due_date=(_now() + timedelta(days=2)).replace(hour=12, minute=0), source="test")
         db.add(ep)
         db.commit()
         feed = _feed(client)

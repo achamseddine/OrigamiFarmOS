@@ -4,6 +4,7 @@ import '../../core/i18n/strings.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
 import '../../core/util/number_input.dart';
+import '../../core/util/record_dates.dart';
 import '../../core/widgets/section_card.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../domain/entities/access.dart';
@@ -37,6 +38,7 @@ class _LabResultsCardState extends State<LabResultsCard> {
   Future<void> _add() async {
     final scc = TextEditingController(), fat = TextEditingController(), protein = TextEditingController(), lab = TextEditingController();
     String? residue;
+    var day = DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -44,6 +46,12 @@ class _LabResultsCardState extends State<LabResultsCard> {
           title: Text(dialogContext.t('labAdd')),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: RecordDateButton(
+                    key: const ValueKey('lab-sampled-on'), label: dialogContext.t('labSampledOn'), value: day, maxDaysBack: 90,
+                    onPicked: (d) => setLocal(() => day = d)),
+              ),
               TextField(key: const ValueKey('lab-scc'), controller: scc, keyboardType: TextInputType.number,
                   decoration: InputDecoration(labelText: dialogContext.t('labScc'), suffixText: 'cells/mL')),
               TextField(key: const ValueKey('lab-fat'), controller: fat, keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -79,7 +87,7 @@ class _LabResultsCardState extends State<LabResultsCard> {
       if (residue != null) {'analyte_code': 'RESIDUE', 'qualitative': residue},
     ];
     if (results.isEmpty) return;
-    final result = await context.read<AnimalsProvider>().recordMilkTest(widget.animalId, sampledAt: DateTime.now(), lab: lab.text, results: results);
+    final result = await context.read<AnimalsProvider>().recordMilkTest(widget.animalId, sampledAt: sampledAtFor(day), lab: lab.text, results: results);
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
       content: Text(result.success ? context.t(result.queued ? 'priorityActionQueued' : 'priorityActionSaved') : (result.error ?? 'Could not save')),

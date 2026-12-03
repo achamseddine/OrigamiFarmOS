@@ -204,6 +204,58 @@ SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproductio
            personnel_signals)
 
 
+# ------------------------------------------------------- connected findings (W13)
+# Several items about one animal are one situation, not several alarms: her
+# milk fell, a lab result is over its limit, her milk is held, her case is
+# open. Each finding stays an item of its own (its own identity, handled
+# state and outcome); each is marked with the situation it belongs to — its
+# id, the lead (most urgent) finding, the others, why they are put together
+# and what the situation costs — so a screen shows one situation, and acting
+# on the situation acts on each finding in it.
+CONNECTED = "animal_findings"
+
+
+def _related(s) -> dict:
+    return {"id": f"{s.source_type}:{s.source_id}", "title": s.title, "description": s.description, "priority": s.priority,
+            "source_type": s.source_type, "module_code": s.module_code, "handled": s.metadata.get("handled")}
+
+
+def connect(signals: list) -> list:
+    """Marks the alerts about one animal (two or more) with their situation."""
+    from collections import defaultdict
+
+    by_animal: dict[str, list] = defaultdict(list)
+    for s in signals:
+        if s.entity_type == "animal" and s.kind == "alert" and s.entity_id:
+            by_animal[str(s.entity_id)].append(s)
+    for animal_id, group in by_animal.items():
+        if len(group) < 2:
+            continue
+        ordered = sorted(group, key=lambda x: x.sort_key())
+        lead, others = ordered[0], ordered[1:]
+        drop = next((x for x in group if x.source_type == "milk_drop"), None)
+        hub = drop or lead
+        why = "Her milk drop may be connected to: " if drop is not None else "Also about this animal: "
+        situation = {
+            "id": f"{CONNECTED}:{animal_id}", "lead": f"{lead.source_type}:{lead.source_id}", "size": len(group),
+            "title": f"{lead.title} (+{len(others)} related)"[:300],
+            "summary": why + "; ".join(o.title for o in ordered if o is not hub) + ".",
+            "related": [_related(x) for x in ordered],
+            "impact": hub.metadata.get("impact"), "investigation": hub.metadata.get("investigation"),
+        }
+        for x in group:
+            x.metadata = {**x.metadata, "situation": situation}
+    return signals
+
+
+def children(signals: list, item_id: str) -> list:
+    """The items a connected item stands for (none when it is not one)."""
+    if not item_id.startswith(CONNECTED + ":"):
+        return []
+    animal_id = item_id.split(":", 1)[1]
+    return [s for s in signals if s.entity_type == "animal" and s.kind == "alert" and str(s.entity_id) == animal_id]
+
+
 # ------------------------------------------------------------------ actions
 def _latest_actions(db: Session, farm_id: str) -> dict[str, cm.PriorityAction]:
     latest: dict[str, cm.PriorityAction] = {}

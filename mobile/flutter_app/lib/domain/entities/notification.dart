@@ -112,6 +112,24 @@ class FarmPriority {
   /// it straight from the card.
   String? get taskId => entityType == 'task' ? entityId : null;
 
+  /// Two or more findings about one animal (a milk drop, a feed change, a
+  /// health observation…) are one situation to look into: the server marks
+  /// each with it, and the list shows them as one card.
+  Map<String, dynamic>? get situation => metadata['situation'] is Map ? Map<String, dynamic>.from(metadata['situation'] as Map) : null;
+
+  /// The findings a situation card stands for, most urgent first.
+  List<Map<String, dynamic>> get related =>
+      [for (final r in (situation?['related'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+
+  /// What a milk drop costs a day (litres, and money at the last sale price
+  /// when one is recorded).
+  Map<String, dynamic>? get impact {
+    final i = situation?['impact'] ?? metadata['impact'];
+    return i is Map ? Map<String, dynamic>.from(i) : null;
+  }
+
+  bool get isSituation => sourceType == 'animal_findings';
+
   factory FarmPriority.fromJson(Map<String, dynamic> json) => FarmPriority(
         id: json['id'] as String,
         kind: json['kind'] as String? ?? 'alert',
@@ -130,6 +148,43 @@ class FarmPriority {
         assignedToName: json['assigned_to_name'] as String?,
         metadata: Map<String, dynamic>.from(json['metadata'] as Map? ?? {}),
       );
+}
+
+/// The feed with the findings about one animal joined into one card per
+/// situation, where the first of them stood. Acting on that card acts on
+/// each finding behind it (the server does, and refuses a dismissal while
+/// one of them is critical).
+List<FarmPriority> connectSituations(List<FarmPriority> items) {
+  final seen = <String>{};
+  final out = <FarmPriority>[];
+  for (final p in items) {
+    final s = p.situation;
+    final sid = s?['id'] as String?;
+    if (s == null || sid == null) {
+      out.add(p);
+      continue;
+    }
+    if (!seen.add(sid)) continue;
+    final members = items.where((x) => x.situation?['id'] == sid).toList();
+    final lead = members.firstWhere((x) => x.id == s['lead'], orElse: () => members.first);
+    out.add(FarmPriority(
+      id: sid,
+      kind: 'alert',
+      moduleCode: lead.moduleCode,
+      notificationType: 'animal_findings',
+      title: s['title'] as String? ?? lead.title,
+      description: s['summary'] as String?,
+      priority: lead.priority,
+      status: lead.status,
+      entityType: lead.entityType,
+      entityId: lead.entityId,
+      sourceType: 'animal_findings',
+      sourceId: lead.entityId,
+      dueAt: lead.dueAt,
+      metadata: {'situation': s, 'members': [for (final m in members) m.id]},
+    ));
+  }
+  return out;
 }
 
 /// One entry in the Audit History (tech spec §23).

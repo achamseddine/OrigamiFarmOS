@@ -1,17 +1,25 @@
-# Next-session handoff (2026-12-03, v0.8.26 → W12)
+# Next-session handoff (2026-12-03, v0.8.27 → W13)
 
 ## Current state
-- **v0.8.26 released:** [PR #53](https://github.com/achamseddine/OrigamiFarmOS/pull/53), merge `ce6dd65`, built as
-  `tablet-v0.8.26-build-119` (app-release.apk) and `web-v0.8.26-build-48` (origami-farmos-web.zip). W11 My work today and
-  dairy labour per litre are in it (no migration).
-- **v0.8.25 released:** [PR #52](https://github.com/achamseddine/OrigamiFarmOS/pull/52), merge `305d879`, built as
-  `tablet-v0.8.25-build-118` and `web-v0.8.25-build-47`. W10 Labour cost attribution (migration `f6c8e0a2b4d6`).
-- **In progress:** W12 Clock in and out on the worker's own tablet, on `claude/w12-clock-in` (no migration); release v0.8.27.
+- **v0.8.27 released:** [PR #54](https://github.com/achamseddine/OrigamiFarmOS/pull/54), merge `4bde7a6`, built as
+  `tablet-v0.8.27-build-120` and `web-v0.8.27-build-49`. W12 Clock in and out (no migration).
+- **In progress:** W13 workflow review on `claude/w13-workflow-intelligence` (no migration); release v0.8.28.
+  - A positive residue screen holds the milk (cow) or the tank (no sale, no collection).
+  - A cow's findings are one card in Today's Priorities.
+  - Supplier quality in purchase proposals.
+  - The review of W1–W6 is in `docs/PRODUCT-VISION-GAP.md`.
 - **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
   automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.
 - **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
 - **Not validated by any of this:** a physical tablet, the real farm, production.
+
+## Earlier state (v0.8.26)
+- **v0.8.26 released:** [PR #53](https://github.com/achamseddine/OrigamiFarmOS/pull/53), merge `ce6dd65`, built as
+  `tablet-v0.8.26-build-119` (app-release.apk) and `web-v0.8.26-build-48` (origami-farmos-web.zip). W11 My work today and
+  dairy labour per litre are in it (no migration).
+- **v0.8.25 released:** [PR #52](https://github.com/achamseddine/OrigamiFarmOS/pull/52), merge `305d879`, built as
+  `tablet-v0.8.25-build-118` and `web-v0.8.25-build-47`. W10 Labour cost attribution (migration `f6c8e0a2b4d6`).
 
 ## Earlier state (v0.8.24)
 - **v0.8.24 released:** [PR #51](https://github.com/achamseddine/OrigamiFarmOS/pull/51), merge `b1dea37`, built as

@@ -5,6 +5,7 @@ import 'package:farmos/data/local/outbox_labels.dart';
 import 'package:farmos/features/finance/sales_finance_screen.dart';
 import 'package:farmos/features/production/milk_production_screen.dart';
 import 'package:farmos/features/production/milk_sales_ui.dart';
+import 'package:farmos/core/util/record_dates.dart';
 
 import '../support/snapshot_farm.dart';
 
@@ -96,6 +97,31 @@ void main() {
         {'analyte_code': 'SCC', 'value': 450000},
         {'analyte_code': 'TBC', 'value': 35000},
       ]);
+    });
+
+    testWidgets("the tank's lab test is dated the day it was sampled, not the day it is typed", (tester) async {
+      final farm = await open(tester, const MilkProductionScreen());
+      await tester.tap(find.byKey(const ValueKey('tank-test')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('tank-sampled-on')), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('tank-scc')), '450000');
+      await tester.tap(find.byKey(const ValueKey('tank-test-save')));
+      await settle(tester);
+      final at = DateTime.parse(body(farm, '/lab/samples')['sampled_at'] as String);
+      expect(DateTime.now().toUtc().difference(at).inMinutes.abs() < 2, isTrue); // today: the time of the entry
+      final day = DateTime.now().subtract(const Duration(days: 2));
+      expect(sampledAtFor(day), DateTime(day.year, day.month, day.day)); // an earlier day: that day
+    });
+
+    testWidgets('a tank held by a positive residue screen says so before a sale is typed', (tester) async {
+      final tank = Map<String, dynamic>.from(loadSnapshot()['GET /production/milk-tank'] as Map)
+        ..['residue_hold'] = {'sample_id': 'lab-9', 'sampled_at': '2026-12-02T05:00:00+00:00'};
+      await open(tester, const MilkProductionScreen(), extra: {'GET /production/milk-tank': tank});
+      await tester.tap(find.byKey(const ValueKey('sell-milk')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('sell-residue-hold')), findsOneWidget);
+      expect(find.text('The tank is held'), findsOneWidget);
+      expect(find.textContaining('tank sample of 2026-12-02'), findsOneWidget);
     });
 
     testWidgets('no litres or no price is said, not sent', (tester) async {

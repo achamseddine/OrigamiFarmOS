@@ -75,7 +75,15 @@ def tank(db: Session, farm_id: str) -> dict:
         "currency": farm.default_currency if farm else "USD",
         "last_price_per_liter": last.price_per_liter if last else None,
         "last_buyer_name": last.buyer_name if last else None,
+        "residue_hold": _hold_dict(db, farm_id),
     }
+
+
+def _hold_dict(db: Session, farm_id: str) -> dict | None:
+    from app.services import lab_service
+
+    held = lab_service.tank_residue_hold(db, farm_id)
+    return {"sample_id": held.id, "sampled_at": ensure_utc(held.sampled_at).isoformat()} if held is not None else None
 
 
 def get_sale(db: Session, sale_id: str, farm_id: str) -> mm.MilkSale:
@@ -115,6 +123,16 @@ def sell(db: Session, user: models.User, *, liters: float, price_per_liter: floa
         raise MilkSaleError(f"payment_status must be one of {list(mm.MILK_PAYMENT_STATUSES)}")
     at = not_in_future(sold_at, "A milk sale") or now()
     farm_id = user.farm_id
+    from app.services import lab_service
+
+    held = lab_service.tank_residue_hold(db, farm_id, at)
+    if held is not None:
+        # No override: residue milk is never sold (W13). The hold ends with a
+        # negative tank retest, or a wrong sample voided with its reason.
+        raise MilkSaleError(
+            f"The tank is held: antibiotic residue was found in the tank sample of {ensure_utc(held.sampled_at).date().isoformat()}. "
+            "No milk is sold or collected from the tank until a tank sample tests negative. Keep the tank closed and record what is "
+            "done with its milk.", 409)
     in_tank = tank_balance(db, farm_id, before=at + timedelta(seconds=1))
     if liters > in_tank + 1e-6:
         if not allow_negative:

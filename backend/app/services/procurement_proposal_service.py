@@ -8,8 +8,12 @@
       minimum order, costed in USD at today's rate, with its lead time and
       whether it arrives before the stock runs out, and the price of their
       last delivery
+    → each supplier's record on this farm over the last year: lots received,
+      over a lab limit, quarantined/blocked/recalled, partly rejected (none
+      received: "unknown", never "good")
     → one recommendation (the cheapest that arrives in time, else the
-      cheapest) with why — or "no quote" when nobody has priced it
+      cheapest; passed over for one in time without a recorded problem when
+      its lots had problems) with why — or "no quote" when nobody has priced it
     → one tap makes the draft purchase order; the manager approves it in the
       usual order approval
 
@@ -72,23 +76,45 @@ def _options(db: Session, farm_id: str, product: fm.FeedProduct, need: float, da
                     "unit": q["purchase_uom"], "unit_price": q["unit_price"], "currency": q["currency"], "unit_price_usd": price,
                     "total_usd": round(price * qty, 2) if price is not None else None, "raised_to_minimum": raised,
                     "lead_time_days": lead, "arrives_before_stockout": in_time, "price_updated_at": q["price_updated_at"],
-                    "last_delivery": q["last_delivery"]})
+                    "last_delivery": q["last_delivery"], "quality": q["quality"]})
     return out
 
 
+def _concerns(o: dict) -> bool:
+    return (o.get("quality") or {}).get("level") == "concerns"
+
+
 def _recommend(options: list[dict]) -> tuple[dict | None, str | None]:
+    """The cheapest quote that arrives in time, unless the farm's records show
+    problems with that supplier's lots and another supplier in time has none:
+    then that one, and why. A recommendation only: the manager may order from
+    any quoted supplier."""
     priced = [o for o in options if o["total_usd"] is not None]
     if not priced:
         return None, None
     in_time = [o for o in priced if o["arrives_before_stockout"] is not False]
     pool = in_time or priced
-    best = min(pool, key=lambda o: (o["total_usd"], o["lead_time_days"] if o["lead_time_days"] is not None else 10**6))
+
+    def cost(o):
+        return (o["total_usd"], o["lead_time_days"] if o["lead_time_days"] is not None else 10**6)
+
+    cheapest = min(pool, key=cost)
+    clean = [o for o in pool if not _concerns(o)]
+    best = min(clean, key=cost) if clean and _concerns(cheapest) else cheapest
     if not in_time:
         why = "No quoted supplier delivers before the stock runs out; this is the cheapest. Ration or buy locally meanwhile."
     elif len(priced) == 1:
         why = "The only priced quote."
+    elif best is not cheapest:
+        why = (f"{cheapest['supplier_name']} is cheaper (USD {cheapest['total_usd']:,.2f}), but {orders.quality_text(cheapest['quality'])}. "
+               f"{best['supplier_name']} is the cheapest quote that arrives before the stock runs out without a recorded problem "
+               f"(USD {best['total_usd']:,.2f}).")
     else:
         why = "The cheapest quote that arrives before the stock runs out." if best["arrives_before_stockout"] else "The cheapest quote (its lead time is not known)."
+    if best.get("quality"):
+        why += f" Its record: {orders.quality_text(best['quality'])}."
+        if _concerns(best):
+            why += " Check this delivery on arrival (sample it before feeding)."
     return best, why
 
 

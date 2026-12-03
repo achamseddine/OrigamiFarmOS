@@ -199,10 +199,11 @@ def test_one_farm_from_the_supplier_to_the_cow_the_ration_the_repair_and_the_pho
         session.add(models.MilkRecord(id=new_id(), animal_id="goat-gigi", session="morning", liters=3.1, destination="stored",
                                       recorded_at=_now() + timedelta(days=d), recorded_by="user-worker-1"))
     session.commit()
-    measured = _ok(client.post(f"{API}/feed-performance/actions/{action['id']}/measure", headers=h, params={"as_of": (_now() + timedelta(days=7.5)).isoformat()}))
+    decided = datetime.fromisoformat(action["decided_at"])  # measured from the decision as recorded, at any hour of the day
+    measured = _ok(client.post(f"{API}/feed-performance/actions/{action['id']}/measure", headers=h, params={"as_of": (decided + timedelta(days=7.5)).isoformat()}))
     assert measured["outcome"] == "as_expected" and measured["confidence_score"] is not None
     assert client.post(f"{API}/feed-performance/actions/{action['id']}/measure", headers=h,
-                       params={"as_of": (_now() + timedelta(days=8)).isoformat()}).status_code == 409
+                       params={"as_of": (decided + timedelta(days=8)).isoformat()}).status_code == 409
 
     # 6. The mixer repaired by an outside mechanic: one expense, linked back.
     wo = _ok(client.post(f"{API}/maintenance/work-orders", headers=h, json={"asset_id": "asset-mixer-2", "work_type": "corrective",
