@@ -21,13 +21,27 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Equipment maintenance | 🟡 → ✅ (W1) | Due/overdue plans now reach the feed. |
 | Crop/greenhouse performance | 🟡 → ✅ (W6) | Each cycle against the median of the same crop's other cycles; gaps ranked by what they cost the margin. |
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
-| Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
+| Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5, W13) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. A positive residue now holds the milk (W13). Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
 | Personnel (attendance, payroll) | 🔴 → 🟡 (W9–W12) | Attendance per day, now also clocked in and out by the worker on their own tablet (W12); pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
 
+## Workflow review W1–W6 (2026-12-03, W13)
+
+Each workflow was read against the cycle observe → record → analyze → detect → recommend → decide → act → measure → learn.
+Current = before W13; proposed = what W13 did or what comes next.
+
+| Workflow | Where it broke | Decision |
+|---|---|---|
+| W1 Morning command center | Each alert stood alone: a cow's milk drop, her lab result and her health observation were three cards, handled three times, with no money attached. | **Done (W13b):** the findings about one animal are one card ("+N related"), with what the drop costs a day at the last milk price; one action records on each finding, each keeps its own outcome; a critical finding blocks dismissing the whole. |
+| W2 Feed formulation | Sound: drafts against stock, approval before activation, numbered mixes, performance with baselines. | No change. Next: carry a feed-lot lab failure into the feed-performance confounders. |
+| W3 Procurement | The recommendation was the cheapest in time; a supplier whose lots failed aflatoxin or were quarantined ranked first on price alone. | **Done (W13c):** each quote carries the supplier's record on this farm over a year (lots over a lab limit, held, partly rejected; none received = unknown, never good); the cheapest is passed over, with why, for one in time without a recorded problem; the manager sees every quote and may pick any. |
+| W4 Milk investigation | Real drop vs missing records, evidence, confidence, no diagnosis: sound. The outcome is binary (resolved or not). | Money impact added (W13b). Next: the outcome measured as litres recovered over the following days. |
+| W5 Lab and milk safety | **Gap:** a positive residue only raised an alert — her milk still went to the tank, and a positive tank could still be sold or collected. Lab samples were dated at entry, not when taken. | **Done (W13a):** a positive cow screen is a withdrawal window from the sample until a negative retest (her milk since the sample held for review, new milk refused unless withheld); a positive tank screen stops every sale and collection from the tank until a negative tank sample, with no override. The records hold the tank; they never claim the tank was physically closed — the item tells the manager to close it and record what was done with the milk. Samples carry the day they were taken. |
+| W6 Crop performance | Cycles compared to the median of the same crop's other cycles; missing data said, not zero. Sound. | No change. Next: an external benchmark source when the farm has too few cycles. |
+
 ## Prioritized backlog
 
-Next after W12: the per-workflow follow-ups below (water samples in the app, documents on purchase orders and suppliers, labour per head over time).
+Next after W13: milk-drop outcome measured as litres recovered; feed-lot lab failures as feed-performance confounders; supplier record on the Buying tab; water samples in the app.
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -42,8 +56,52 @@ Next after W12: the per-workflow follow-ups below (water samples in the app, doc
 10. **W11 My work today and dairy labour per litre.** Done (branch `claude/w11-my-work`, stacked on W10).
 11. **W12 Clock in and out on the worker's own tablet.** Done (branch `claude/w12-clock-in`). Follow-up: a farm setting to
     require the manager's confirmation of self-recorded days; a location or QR check at clock-in.
+12. **W13 Workflow review: residue hold, connected findings, supplier quality.** Done (branch `claude/w13-workflow-intelligence`).
 
 ## Completed workflows
+
+### W13 — Residue hold, connected findings, supplier quality (branch `claude/w13-workflow-intelligence`)
+- **Farm problem:** a positive antibiotic screen raised an alert but did not stop the milk; a cow's milk drop, her high cell
+  count and her health note were three separate cards; the cheapest feed supplier was recommended even when their last lots
+  failed aflatoxin or were quarantined.
+- **The user can now:**
+  - record a lab sample on the day it was taken ("Sampled on");
+  - see "The tank is held" before typing a sale;
+  - see one card per cow with her related findings and "About 8 L a day less, about 4.40 USD a day at the last milk price";
+    act on it once;
+  - in a purchase proposal, see every supplier's quote with their record on this farm, and pick another than the one
+    recommended (EN/AR, tablet and web).
+- **Origami detects or calculates:**
+  - from a positive cow residue screen, a withdrawal window from the sample until a later negative one. Her milk recorded
+    since the sample is held for review; new milk is refused unless withheld;
+  - from a positive tank screen, a tank hold: no sale and no collector handover until a negative tank sample;
+  - the litres a drop costs a day and their value at the last recorded milk sale price (none recorded: the litres only);
+  - per supplier over a year: lots received, over a lab limit (latest result per analyte, so a passing retest clears it),
+    quarantined/blocked/recalled, partly rejected at receipt.
+- **Rules kept:**
+  - The hold is in the records only. Nothing says the physical tank was closed: the critical item tells the manager to
+    close it, keep the collector away and record what was done with its milk.
+  - Nothing already sold is changed.
+  - A voided sample no longer judges anything.
+  - The supplier record is evidence for a recommendation, never a block: the manager may order from any quoted supplier.
+  - No supplier history is "unknown", never "good".
+  - A situation cannot be dismissed while one of its findings is critical.
+- **Also fixed:**
+  - `test_reproduction_dates_become_work` failed whenever it ran after 18:00 UTC. The test put the due date at now + 54 h,
+    which is a third calendar day; it now uses a date two days ahead, matching the calendar-day rule.
+  - A priority card drawn before the access had loaded never showed its menu; it now watches the access.
+- **Tested:**
+  - `tests/test_residue_hold.py` (3);
+  - `tests/test_connected_findings.py` (3);
+  - `tests/test_procurement_proposals.py` (+2: passed over with why, retest clears, rejections, a year's window);
+  - `test/records/connected_findings_test.dart` (4);
+  - `test/records/milk_sales_test.dart` (+2: sample date, tank-held banner).
+- **Still incomplete:**
+  - The residue rule is the farm's default (until a negative retest), not a vet-approved per-drug rule.
+  - The tank hold does not compute which cows contaminated it.
+  - The money impact uses the last sale price, not the contract price.
+  - The supplier record is not on the Buying tab.
+  - A situation joins findings by animal only (not by group, or by feed lot across animals).
 
 ### W1 — Morning command center (branch `claude/gifted-davinci-mu9fjj`)
 - **Farm problem:** the morning screen showed alerts that could only be opened; approvals, held milk, births, dry-offs, pregnancy

@@ -1,5 +1,22 @@
 # Releases
 
+## v0.8.28 (2026-12-03) — A positive residue holds the milk; connected findings; supplier quality
+
+- **Milk safety.**
+  - A positive antibiotic screen of a cow's milk holds her milk from the sample until a negative retest: milk recorded
+    since the sample is held for review, new milk is refused unless withheld.
+  - A positive tank screen stops every sale and collector handover from the tank until a negative tank sample. The
+    records hold the tank; closing it physically is the manager's, and the alert says so.
+  - Lab samples carry the day they were taken.
+- **Today's Priorities.**
+  - The findings about one cow are one card, with what her milk drop costs a day.
+  - One action records on each finding; a critical one cannot be dismissed.
+- **Purchase proposals.**
+  - Each supplier's record on this farm (lots over a lab limit, held, partly rejected) is shown.
+  - A cheaper supplier with problems is passed over, with why.
+  - The manager may pick any quote.
+- **No migration.** Pre-release: not production-ready.
+
 ## v0.8.27 (2026-12-03) — Clock in and out on your own tablet
 
 - **Clock in and out on My Day.**

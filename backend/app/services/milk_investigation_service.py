@@ -274,11 +274,33 @@ def milk_drop_signals(db: Session, farm_id: str) -> list:
         if r.get("status") != "drop":
             continue
         top = r["explanations"][0] if r["explanations"] else None
+        impact = _impact(db, farm_id, r)
+        money = (f" About {impact['litres_per_day']:g} L a day less"
+                 + (f", {impact['value_per_day']:.2f} {impact['currency']} a day at the last milk price." if impact.get("value_per_day") is not None else ".")
+                 if impact else "")
         out.append(Signal(
             source_type="milk_drop", source_id=a.id, module_code=perms.MILK_PRODUCTION, notification_type="milk_drop",
             title=f"{a.name}'s milk down {abs(r['change_pct']):.0f} %",
             description=(f"{r['recent_avg_l']} L/day against {r['baseline_avg_l']} L. "
-                         + (f"Likeliest: {top['title'].lower()} ({', '.join(top['evidence'][:2])})." if top else "Nothing in the records explains it yet.")),
+                         + (f"Likeliest: {top['title'].lower()} ({', '.join(top['evidence'][:2])})." if top else "Nothing in the records explains it yet.")
+                         + money),
             priority="high" if r["change_pct"] <= -20 else "medium", entity_type="animal", entity_id=a.id,
-            metadata={"change_pct": r["change_pct"], "explanations": [e["kind"] for e in r["explanations"]], "investigation": f"/animals/{a.id}/milk-investigation"}))
+            metadata={"change_pct": r["change_pct"], "explanations": [e["kind"] for e in r["explanations"]], "investigation": f"/animals/{a.id}/milk-investigation",
+                      "impact": impact}))
     return out
+
+
+def _impact(db: Session, farm_id: str, r: dict) -> dict | None:
+    """What the drop costs a day: the litres lost, valued at the farm's last
+    recorded milk sale price (none recorded: the litres only)."""
+    from app.domain import milk_models as mm
+
+    lost = round((r["baseline_avg_l"] or 0) - (r["recent_avg_l"] or 0), 1)
+    if lost <= 0:
+        return None
+    last = db.scalar(select(mm.MilkSale).where(mm.MilkSale.farm_id == farm_id, mm.MilkSale.status == "recorded")
+                     .order_by(mm.MilkSale.sold_at.desc()).limit(1))
+    if last is None or not last.price_per_liter:
+        return {"litres_per_day": lost, "value_per_day": None, "currency": None, "price_basis": None}
+    return {"litres_per_day": lost, "value_per_day": round(lost * last.price_per_liter, 2), "currency": last.currency,
+            "price_per_liter": last.price_per_liter, "price_basis": f"last milk sale, {ensure_utc(last.sold_at).date().isoformat()}"}

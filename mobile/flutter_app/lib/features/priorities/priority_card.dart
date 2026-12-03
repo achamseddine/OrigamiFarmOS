@@ -48,7 +48,8 @@ class PriorityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = context.read<AccessProvider>();
+    // Watched: a card drawn before the access loaded gains its menu then.
+    final access = context.watch<AccessProvider>();
     final language = Localizations.localeOf(context).languageCode;
     final accent = priorityColor(priority.priority);
     final icon = _iconForModule[priority.moduleCode] ?? FarmIcon.warning;
@@ -97,6 +98,7 @@ class PriorityCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                    if (priority.isSituation) _SituationDetails(priority: priority, dense: dense),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
@@ -111,6 +113,8 @@ class PriorityCard extends StatelessWidget {
                         ),
                         if (priority.isTask)
                           StatusPill(label: context.t('task'), level: FarmStatusLevel.info, dense: true),
+                        if (priority.isSituation)
+                          StatusPill(label: context.t('situationPill'), level: FarmStatusLevel.watch, dense: true),
                         if (priority.stillOpenAfterAction)
                           StatusPill(label: context.t('priorityStillOpen'), level: FarmStatusLevel.watch, dense: true),
                         if (priority.assignedToName != null)
@@ -158,6 +162,108 @@ class PriorityCard extends StatelessWidget {
 }
 
 
+/// What a connected card stands for: each finding about the animal, and
+/// what her milk drop costs a day when there is one. The findings are said
+/// side by side, not as a cause: the manager decides what links them.
+class _SituationDetails extends StatelessWidget {
+  const _SituationDetails({required this.priority, required this.dense});
+
+  final FarmPriority priority;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final impact = priority.impact;
+    final litres = impact?['litres_per_day'];
+    final value = impact?['value_per_day'];
+    final related = priority.related;
+    return Padding(
+      key: ValueKey('situation-${priority.id}'),
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (litres != null)
+          Text(
+            [
+              context.t('impactLitres').replaceAll('{l}', '$litres'),
+              if (value != null) context.t('impactValue').replaceAll('{v}', '$value').replaceAll('{c}', '${impact?['currency'] ?? ''}'),
+            ].join(', '),
+            key: const ValueKey('situation-impact'),
+            style: FarmTypography.textTheme.bodySmall?.copyWith(color: FarmColors.warning, fontWeight: FontWeight.w600),
+          ),
+        if (!dense && related.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(context.t('situationRelated'), style: FarmTypography.textTheme.labelSmall),
+          for (final r in related)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Container(width: 6, height: 6,
+                      decoration: BoxDecoration(color: priorityColor('${r['priority']}'), shape: BoxShape.circle)),
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Text('${r['title']}', style: FarmTypography.textTheme.bodySmall)),
+              ]),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// One supplier's quote in a purchase proposal: price, lead time and what
+/// the farm's records say about their deliveries.
+class _QuoteTile extends StatelessWidget {
+  const _QuoteTile({required this.option, required this.recommended, required this.selected, required this.onTap});
+
+  final Map<String, dynamic> option;
+  final bool recommended;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = (option['quality'] as Map?)?.cast<String, dynamic>();
+    final level = q?['level'] as String?;
+    final lots = q?['lots_received'] ?? 0;
+    final problems = (q?['problem_lots'] as List?)?.length ?? 0;
+    final record = switch (level) {
+      'concerns' => context.t('qualityConcerns').replaceAll('{n}', '$problems').replaceAll('{m}', '$lots'),
+      'no_problems_recorded' => context.t('qualityClean').replaceAll('{m}', '$lots'),
+      _ => context.t('qualityUnknown'),
+    };
+    final lead = option['lead_time_days'];
+    return InkWell(
+      key: ValueKey('quote-${option['supplier_id']}'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 20,
+              color: selected ? FarmColors.cedar : FarmColors.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${option['supplier_name']}${recommended ? ' · ${context.t('proposalRecommended')}' : ''}',
+                  style: FarmTypography.textTheme.titleSmall),
+              Text('${option['quantity']} ${option['unit'] ?? ''} · USD ${option['total_usd']}'
+                  '${lead != null ? ' · ${context.t('proposalLead')}: $lead d' : ''}'
+                  '${option['arrives_before_stockout'] == false ? ' · ${context.t('proposalLate')}' : ''}',
+                  style: FarmTypography.textTheme.bodySmall),
+              Text(record,
+                  key: ValueKey('quote-quality-${option['supplier_id']}'),
+                  style: FarmTypography.textTheme.bodySmall?.copyWith(
+                      color: level == 'concerns' ? FarmColors.danger : FarmColors.muted, fontWeight: level == 'concerns' ? FontWeight.w600 : null)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Done / remind later / dismiss with a reason — the three things a manager
 /// does with an alert that is not a task. What it opens is still the card
 /// itself; this only records what was done about it.
@@ -185,8 +291,10 @@ class _ActionsMenu extends StatelessWidget {
     onChanged?.call();
   }
 
-  /// A feed running short: show the recommended supplier, quantity, cost
-  /// and why; confirmed, it becomes a draft order for approval.
+  /// A feed running short: the recommended supplier, quantity, cost and
+  /// why, beside every other quote with its delivery record on this farm
+  /// (lots over a lab limit, held or rejected). The manager may pick
+  /// another supplier; confirmed, it becomes a draft order for approval.
   Future<void> _order(BuildContext context) async {
     final provider = context.read<NotificationsProvider>();
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -198,29 +306,43 @@ class _ActionsMenu extends StatelessWidget {
     }
     if (!context.mounted) return;
     final best = (proposal?['recommended'] as Map?)?.cast<String, dynamic>();
-    final ok = await showDialog<bool>(
+    final options = [
+      for (final o in (proposal?['options'] as List? ?? const []))
+        if ((o as Map)['total_usd'] != null) o.cast<String, dynamic>(),
+    ];
+    var chosen = best?['supplier_id'] as String?;
+    final picked = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(dialogContext.t('proposalTitle')),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (best != null) ...[
-            Text('${best['supplier_name']}', style: FarmTypography.textTheme.titleSmall),
-            Text('${best['quantity']} ${best['unit'] ?? ''} · ${best['unit_price']} ${best['currency']}/${best['unit'] ?? ''}'
-                '${best['total_usd'] != null ? ' · USD ${best['total_usd']}' : ''}'),
-            if (best['lead_time_days'] != null) Text('${dialogContext.t('proposalLead')}: ${best['lead_time_days']} d'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setLocal) => AlertDialog(
+          title: Text(dialogContext.t('proposalTitle')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${proposal?['why'] ?? dialogContext.t('proposalNone')}', key: const ValueKey('proposal-why'),
+                  style: FarmTypography.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              for (final o in options)
+                _QuoteTile(
+                  option: o,
+                  recommended: o['supplier_id'] == best?['supplier_id'],
+                  selected: o['supplier_id'] == chosen,
+                  onTap: () => setLocal(() => chosen = o['supplier_id'] as String?),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(dialogContext.t('cancel'))),
+            if (best != null && chosen != null)
+              FilledButton(
+                  key: const ValueKey('proposal-draft'),
+                  onPressed: () => Navigator.of(dialogContext).pop(chosen),
+                  child: Text(dialogContext.t('proposalDraft'))),
           ],
-          const SizedBox(height: 8),
-          Text('${proposal?['why'] ?? dialogContext.t('proposalNone')}', style: FarmTypography.textTheme.bodySmall),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(dialogContext.t('cancel'))),
-          if (best != null)
-            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(dialogContext.t('proposalDraft'))),
-        ],
+        ),
       ),
     );
-    if (ok != true || !context.mounted) return;
-    final result = await provider.orderFromProposal(priority.entityId);
+    if (picked == null || !context.mounted) return;
+    final result = await provider.orderFromProposal(priority.entityId, supplierId: picked == best?['supplier_id'] ? null : picked);
     if (!context.mounted) return;
     final po = result.data is Map ? (result.data as Map)['po_no'] : null;
     messenger?.showSnackBar(SnackBar(

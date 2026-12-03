@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -54,8 +54,11 @@ def _act(client, alert, **over):
 
 
 def _measure(client, action, days_after: float = 7.5):
+    # Counted from the decision as recorded (the time of the request), not from
+    # today's 07:00: after 19:00 UTC, 07:00 + 7.5 days is before decision + 7 days.
+    decided = datetime.fromisoformat(action["decided_at"])
     return client.post(f"{API}/feed-performance/actions/{action['id']}/measure", headers=_h(client),
-                       params={"as_of": (_now() + timedelta(days=days_after)).isoformat()})
+                       params={"as_of": (decided + timedelta(days=days_after)).isoformat()})
 
 
 def _bell(client):
@@ -137,7 +140,7 @@ class TestTheLoop:
         alert = _decline_alert(client, db)
         action = _act(client, alert).json()
         _milk(db, GIGI, {d: 3.1 for d in range(1, 8)})
-        as_of = (_now() + timedelta(days=7.5)).isoformat()
+        as_of = (datetime.fromisoformat(action["decided_at"]) + timedelta(days=7.5)).isoformat()
         first = client.post(f"{API}/feed-performance/evaluate", params={"as_of": as_of}, headers=_h(client)).json()
         assert first["outcomes_measured"] == 1
         again = client.post(f"{API}/feed-performance/evaluate", params={"as_of": as_of}, headers=_h(client)).json()

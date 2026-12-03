@@ -42,8 +42,8 @@ class NotificationsProvider extends ChangeNotifier {
           .toList();
 
       final feed = results[1] as Map<String, dynamic>;
-      _priorities =
-          (feed['priorities'] as List<dynamic>).map((e) => FarmPriority.fromJson(e as Map<String, dynamic>)).toList();
+      _priorities = connectSituations(
+          (feed['priorities'] as List<dynamic>).map((e) => FarmPriority.fromJson(e as Map<String, dynamic>)).toList());
       _countsByPriority = Map<String, int>.from(feed['counts_by_priority'] as Map? ?? {});
       _countsByModule = Map<String, int>.from(feed['counts_by_module'] as Map? ?? {});
     } on ApiException catch (e) {
@@ -69,7 +69,7 @@ class NotificationsProvider extends ChangeNotifier {
       if (kind != null) 'kind': kind,
       if (assignment != null) 'assignment': assignment,
     }) as Map<String, dynamic>;
-    return (json['priorities'] as List<dynamic>).map((e) => FarmPriority.fromJson(e as Map<String, dynamic>)).toList();
+    return connectSituations((json['priorities'] as List<dynamic>).map((e) => FarmPriority.fromJson(e as Map<String, dynamic>)).toList());
   }
 
   /// Done, snoozed or dismissed (a dismissal carries its reason). The item

@@ -115,3 +115,66 @@ def test_who_may_see_and_order(client, suppliers):
     assert client.get(f"{API}/procurement/proposals", headers=_h(client, ACCOUNTANT)).status_code in (200, 403)
     r = client.post(f"{API}/procurement/proposals/fp-does-not-exist/order", headers=_h(client), json={})
     assert r.status_code == 404
+
+
+def _lot(db, supplier_id, code, *, status="active", rejected=0.0, days_ago=40):
+    from datetime import datetime, timedelta, timezone
+
+    from app.domain import feed_models as fm
+    lot = fm.FeedLot(id=f"lot-{code}", farm_id="farm-origami", feed_product_id="fp-barley", lot_code=code, supplier_id=supplier_id,
+                     received_at=datetime.now(timezone.utc) - timedelta(days=days_ago), received_quantity=1000, accepted_quantity=1000 - rejected,
+                     rejected_quantity=rejected, quantity_on_hand=0, unit="kg", status=status)
+    db.add(lot)
+    db.commit()
+    return lot
+
+
+def _aflatoxin(client, lot_id, value, days_ago):
+    from datetime import datetime, timedelta, timezone
+    r = client.post(f"{API}/lab/samples", headers=_h(client), json={
+        "sample_type": "feed_lot", "subject_id": lot_id, "sampled_at": (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat(),
+        "results": [{"analyte_code": "AFLATOXIN_B1", "value": value}]})
+    assert r.status_code == 201, r.text
+
+
+def test_a_cheaper_supplier_whose_lots_failed_is_passed_over_with_why(client, db_session, suppliers):
+    """W13: the comparison weighs the farm's own record of each supplier."""
+    db, _ = db_session
+    _lot(db, "sup-far", "FAR-1")
+    _lot(db, "sup-far", "FAR-2", status="quarantined")
+    _aflatoxin(client, "lot-FAR-1", 12, days_ago=30)   # over the dairy limit
+    _lot(db, "sup-near", "NEAR-1")
+    _quote(client, "sup-near", 0.50, lead=1)
+    _quote(client, "sup-far", 0.40, lead=1)
+    _quote(client, "sup-min", 0.45, lead=1)            # never delivered: unknown, not "good"
+    p = _proposal(client)
+    q = {o["supplier_id"]: o["quality"] for o in p["options"]}
+    assert q["sup-far"]["level"] == "concerns" and q["sup-far"]["lots_over_lab_limit"] == 1 and q["sup-far"]["lots_held"] == 1
+    assert any("Aflatoxin B1 12" in w for pl in q["sup-far"]["problem_lots"] for w in pl["why"])
+    assert q["sup-near"]["level"] == "no_problems_recorded" and q["sup-near"]["lots_received"] == 1
+    assert q["sup-min"]["level"] == "unknown" and q["sup-min"]["lots_received"] == 0
+    if p["evidence"]["days_of_cover"] is not None and p["evidence"]["days_of_cover"] >= 1:
+        # The cheapest without a recorded problem: Bulk Only (unknown record) at 0.45, not Far & Cheap at 0.40.
+        assert p["recommended"]["supplier_id"] == "sup-min"
+        assert p["why"].startswith("Far & Cheap Co. is cheaper") and "1 over a lab limit" in p["why"] and "1 quarantined" in p["why"]
+        assert "quality is unknown" in p["why"]
+    # The manager still decides: the passed-over supplier can be ordered from.
+    r = client.post(f"{API}/procurement/proposals/{LAYER_FEED}/order", headers=_h(client), json={"supplier_id": "sup-far"})
+    assert r.status_code == 201 and r.json()["supplier_id"] == "sup-far"
+
+
+def test_a_retest_within_the_limit_clears_the_lot_and_rejections_count(client, db_session, suppliers):
+    db, _ = db_session
+    _lot(db, "sup-far", "FAR-3")
+    _aflatoxin(client, "lot-FAR-3", 12, days_ago=30)
+    _aflatoxin(client, "lot-FAR-3", 2, days_ago=20)    # the retest is within the limit
+    _quote(client, "sup-far", 0.40, lead=1)
+    q = _proposal(client)["options"][0]["quality"]
+    assert q["lots_over_lab_limit"] == 0 and q["level"] == "no_problems_recorded"
+    _lot(db, "sup-far", "FAR-4", rejected=50)
+    _lot(db, "sup-far", "FAR-OLD", status="recalled", days_ago=400)  # older than a year: not counted
+    q = _proposal(client)["options"][0]["quality"]
+    assert q["level"] == "concerns" and q["lots_with_rejections"] == 1 and q["lots_held"] == 0 and q["lots_received"] == 2
+    p = _proposal(client)
+    if p["recommended"]:
+        assert "Check this delivery on arrival" in p["why"]

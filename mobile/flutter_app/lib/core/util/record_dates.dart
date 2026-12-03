@@ -64,3 +64,14 @@ class RecordDateButton extends StatelessWidget {
     );
   }
 }
+
+
+/// When a lab sample was taken, from the day picked (W13): today is now;
+/// an earlier day is its start, so a positive result reaches every milking
+/// of that day. The lab's results usually come days after the sample, and
+/// the server judges milk from the sample's time, not the time it is typed.
+DateTime sampledAtFor(DateTime day) {
+  final now = DateTime.now();
+  if (day.year == now.year && day.month == now.month && day.day == now.day) return now;
+  return DateTime(day.year, day.month, day.day);
+}

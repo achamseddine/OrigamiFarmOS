@@ -11,6 +11,7 @@ class MilkTank {
     required this.currency,
     this.lastPricePerLiter,
     this.lastBuyerName,
+    this.residueHoldSince,
   });
 
   final double balanceL;
@@ -20,6 +21,9 @@ class MilkTank {
   final String currency;
   final double? lastPricePerLiter;
   final String? lastBuyerName;
+  /// A positive tank residue screen holds the tank (W13): no sale or
+  /// collection until a tank sample tests negative. The sample's time.
+  final String? residueHoldSince;
 
   static const empty = MilkTank(balanceL: 0, storedL: 0, soldL: 0, adjustedL: 0, currency: 'USD');
 
@@ -31,6 +35,7 @@ class MilkTank {
         currency: j['currency'] as String? ?? 'USD',
         lastPricePerLiter: (j['last_price_per_liter'] as num?)?.toDouble(),
         lastBuyerName: j['last_buyer_name'] as String?,
+        residueHoldSince: j['residue_hold'] is Map ? '${(j['residue_hold'] as Map)['sampled_at']}' : null,
       );
 }
 
