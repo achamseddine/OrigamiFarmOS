@@ -1,5 +1,19 @@
 # Releases
 
+## v0.8.27 (2026-12-03) — Clock in and out on your own tablet
+
+- **Clock in and out on My Day.**
+  - A worker taps "Clock in" when they start and "Clock out" when they leave; the time is the tablet's at the tap.
+  - The shift shows how long they have been at work, then the day's times and hours.
+  - Offline, the tap waits in the outbox with its real time and is sent once.
+- **On the Employees page.**
+  - A day clocked in shows "In since …" and "Own tablet".
+  - The manager sets the time out of a shift left open.
+- **Today's Priorities:** a shift clocked in more than 14 h ago and not clocked out (that day's labour cost is partial).
+- **Rules:** clocking out completes the day's record once; a wrong day is voided with its reason and recorded again. A
+  worker cannot close a shift more than 14 h old; the manager does.
+- **No migration.** Pre-release: not production-ready.
+
 ## v0.8.26 (2026-12-03) — My work today, and dairy labour per litre
 
 - **My work today on My Day.**

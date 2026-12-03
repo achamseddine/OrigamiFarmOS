@@ -16,6 +16,8 @@ String _h(double v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
 /// against on work — and the work they look after as one-tap chips, so the
 /// time is put where it was spent by the person who spent it. Their own
 /// entries are corrected here with a reason; offline they wait to be sent.
+/// They clock in and out here too (W12): the day's attendance from their own
+/// tablet, at the time of the tap.
 class MyWorkCard extends StatefulWidget {
   const MyWorkCard({super.key});
 
@@ -28,7 +30,10 @@ class _MyWorkCardState extends State<MyWorkCard> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<EmployeesProvider>().loadMyWork();
+      if (!mounted) return;
+      final p = context.read<EmployeesProvider>();
+      p.loadMyWork();
+      p.loadMyClock();
     });
   }
 
@@ -50,12 +55,60 @@ class _MyWorkCardState extends State<MyWorkCard> {
     _say(await p.recordWorkTime(me.userId, picked.target, picked.hours, task: picked.task, day: p.myWorkDay));
   }
 
+  /// Clock in, the shift running (clock out), or the day's times once done.
+  Widget _clock(BuildContext context, EmployeesProvider p) {
+    final open = p.myOpen, today = p.myToday, forgotten = p.myForgotten;
+    final waiting = (open ?? today)?.pending == true;
+    final parts = <Widget>[];
+    if (open != null) {
+      final so = DateTime.now().toUtc().difference(open.checkIn!).inMinutes / 60;
+      parts.addAll([
+        Text(context.t('myClockSince').replaceAll('{t}', clockTime(open.checkIn!)).replaceAll('{h}', _h(so < 0 ? 0 : so)),
+            key: const ValueKey('my-clock-since'), style: FarmTypography.textTheme.titleSmall),
+        FilledButton.icon(
+          key: const ValueKey('my-clock-out'),
+          onPressed: () async => _say(await p.clockOut()),
+          icon: const Icon(Icons.logout, size: 18),
+          label: Text(context.t('myClockOut')),
+        ),
+      ]);
+    } else if (today == null) {
+      parts.add(FilledButton.icon(
+        key: const ValueKey('my-clock-in'),
+        onPressed: () async => _say(await p.clockIn()),
+        icon: const Icon(Icons.login, size: 18),
+        label: Text(context.t('myClockIn')),
+      ));
+    } else if (today.checkIn != null && today.checkOut != null) {
+      parts.add(Text(
+          context.t('myClockDone')
+              .replaceAll('{a}', clockTime(today.checkIn!))
+              .replaceAll('{b}', clockTime(today.checkOut!))
+              .replaceAll('{h}', _h(today.hours ?? 0)),
+          key: const ValueKey('my-clock-done'),
+          style: FarmTypography.textTheme.titleSmall));
+    }
+    if (waiting) parts.add(Text(context.t('attWaiting'), style: FarmTypography.textTheme.bodySmall));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (forgotten != null)
+          Text(context.t('myClockForgotten').replaceAll('{d}', forgotten.workDate),
+              key: const ValueKey('my-clock-forgotten'), style: FarmTypography.textTheme.bodySmall),
+        if (parts.isNotEmpty) Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: parts),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<EmployeesProvider>();
     final me = p.myWork;
-    // Nothing to show to someone not at work, with no work and nothing to look after.
-    if (me == null || (me.attendance != 'present' && me.work.isEmpty && p.mySuggested.isEmpty)) return const SizedBox.shrink();
+    // Nothing to show to someone not at work, with no work, nothing to look
+    // after and no clock (an older server).
+    if (me == null || (me.attendance != 'present' && me.work.isEmpty && p.mySuggested.isEmpty && !p.clockReady)) {
+      return const SizedBox.shrink();
+    }
     final summary = [
       if (me.hoursAtWork != null) context.t('wtAtWork').replaceAll('{h}', _h(me.hoursAtWork!)),
       context.t('wtOnWork').replaceAll('{h}', _h(me.hoursOnWork)),
@@ -69,9 +122,10 @@ class _MyWorkCardState extends State<MyWorkCard> {
         title: context.t('myWorkTitle'),
         subtitle: context.t('myWorkSubtitle'),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (p.clockReady) _clock(context, p),
           Text(summary, key: const ValueKey('my-work-summary'), style: FarmTypography.textTheme.titleSmall),
-          if (me.attendance != 'present')
-            Text(context.t('myWorkNoAttendance'), style: FarmTypography.textTheme.bodySmall),
+          if (me.attendance != 'present' && p.myOpen == null)
+            Text(context.t(p.clockReady ? 'myWorkClockOrManager' : 'myWorkNoAttendance'), style: FarmTypography.textTheme.bodySmall),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final s in p.mySuggested)

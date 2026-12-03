@@ -1,18 +1,22 @@
-# Next-session handoff (2026-12-03, v0.8.24 → W10)
+# Next-session handoff (2026-12-03, v0.8.26 → W12)
 
 ## Current state
-- **v0.8.24 released:** [PR #51](https://github.com/achamseddine/OrigamiFarmOS/pull/51), merge `b1dea37`, built as
-  `tablet-v0.8.24-build-117` (app-release.apk) and `web-v0.8.24-build-46` (origami-farmos-web.zip). W9 Personnel is in it
-  ([PR #50](https://github.com/achamseddine/OrigamiFarmOS/pull/50), merge `140030f`).
-- **In progress:** W10 Labour cost attribution on `claude/w10-labour-attribution` (migration `f6c8e0a2b4d6`): work time
-  entries, pricing at the rate of the day, labour per target and cost centre, cow profitability and crop margin, signals,
-  Employees page cards. Its PR goes to the main tablet branch; then release v0.8.25.
-- **Next, stacked on W10:** W11 My work today on My Day and dairy labour per litre, on `claude/w11-my-work` (no migration).
+- **v0.8.26 released:** [PR #53](https://github.com/achamseddine/OrigamiFarmOS/pull/53), merge `ce6dd65`, built as
+  `tablet-v0.8.26-build-119` (app-release.apk) and `web-v0.8.26-build-48` (origami-farmos-web.zip). W11 My work today and
+  dairy labour per litre are in it (no migration).
+- **v0.8.25 released:** [PR #52](https://github.com/achamseddine/OrigamiFarmOS/pull/52), merge `305d879`, built as
+  `tablet-v0.8.25-build-118` and `web-v0.8.25-build-47`. W10 Labour cost attribution (migration `f6c8e0a2b4d6`).
+- **In progress:** W12 Clock in and out on the worker's own tablet, on `claude/w12-clock-in` (no migration); release v0.8.27.
 - **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
   automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.
 - **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
 - **Not validated by any of this:** a physical tablet, the real farm, production.
+
+## Earlier state (v0.8.24)
+- **v0.8.24 released:** [PR #51](https://github.com/achamseddine/OrigamiFarmOS/pull/51), merge `b1dea37`, built as
+  `tablet-v0.8.24-build-117` and `web-v0.8.24-build-46`. W9 Personnel is in it
+  ([PR #50](https://github.com/achamseddine/OrigamiFarmOS/pull/50), merge `140030f`).
 
 ## Earlier state (v0.8.23)
 - **v0.8.23 merged:** [PR #49](https://github.com/achamseddine/OrigamiFarmOS/pull/49), merge commit `cec8629`, on

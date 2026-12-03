@@ -259,6 +259,72 @@ class EmployeesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Clock in / out (W12): today's record, a shift still open, and one
+  /// forgotten open too long to close here (the manager sets its time out).
+  /// [clockReady] is false against a server without clocking.
+  bool clockReady = false;
+  AttendanceRecord? myToday;
+  AttendanceRecord? myOpen;
+  AttendanceRecord? myForgotten;
+
+  Future<void> loadMyClock() async {
+    try {
+      final json = await _api.get('/me/clock');
+      clockReady = json is Map;
+      if (json is Map) {
+        AttendanceRecord? rec(Object? x) => x is Map ? AttendanceRecord.fromJson(x.cast<String, dynamic>()) : null;
+        myToday = rec(json['today']);
+        myOpen = rec(json['open']);
+        myForgotten = rec(json['forgotten']);
+      }
+    } on ApiException {
+      clockReady = false;
+    }
+    notifyListeners();
+  }
+
+  /// The time is this tablet's at the tap, so a clock-in sent later from the
+  /// outbox keeps it — and a resend is the same record on the server.
+  Future<WriteResult> clockIn({DateTime? at}) async {
+    final t = (at ?? DateTime.now()).toUtc();
+    final result = await _api.write(() => _api.post('/me/clock-in', body: {'at': t.toIso8601String()}));
+    if (result.success) {
+      final id = '${(result.data is Map ? (result.data as Map)['id'] : null) ?? ''}';
+      myOpen = myToday = AttendanceRecord(id: id, userId: myWork?.userId ?? '', workDate: myWorkDay, status: 'present', checkIn: t,
+          selfRecorded: true, open: true, pending: result.queued);
+      notifyListeners();
+      if (!result.queued) await loadMyWork();
+    }
+    return result;
+  }
+
+  Future<WriteResult> clockOut({DateTime? at}) async {
+    final open = myOpen;
+    if (open == null) return const WriteResult.fail('Not clocked in');
+    final t = (at ?? DateTime.now()).toUtc();
+    final result = await _api.write(() => _api.post('/me/clock-out', body: {'at': t.toIso8601String()}));
+    if (result.success) {
+      final closed = open.closedAt(t, pending: result.queued);
+      myOpen = null;
+      if (myToday == null || myToday!.id == open.id) myToday = closed;
+      notifyListeners();
+      if (!result.queued) await loadMyWork();
+    }
+    return result;
+  }
+
+  /// A shift left open: the manager sets the time the person left.
+  Future<WriteResult> closeShift(AttendanceRecord record, DateTime out) async {
+    final t = out.toUtc();
+    final result = await _api.write(() => _api.post('/attendance/${record.id}/clock-out', body: {'at': t.toIso8601String()}));
+    if (result.success) {
+      final closed = record.closedAt(t, pending: result.queued);
+      attendance = [for (final r in attendance) r.record?.id == record.id ? r.withRecord(closed) : r];
+      notifyListeners();
+    }
+    return result;
+  }
+
   /// Hours on a piece of work, for the day shown. A client reference goes
   /// with it, so a resend from the outbox is the same entry on the server.
   Future<WriteResult> recordWorkTime(String userId, WorkTarget target, double hours, {String? task, String? day}) async {

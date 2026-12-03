@@ -105,7 +105,14 @@ class _AttendanceRowTile extends StatelessWidget {
           level: record.present ? FarmStatusLevel.good : FarmStatusLevel.watch,
           dense: true,
         ),
+        if (record.selfRecorded) StatusPill(label: context.t('attSelf'), level: FarmStatusLevel.neutral, dense: true),
         if (record.pending) StatusPill(label: context.t('attWaiting'), level: FarmStatusLevel.neutral, dense: true),
+        if (canVoid && record.open && !record.pending && record.id.isNotEmpty)
+          TextButton(
+            key: ValueKey('attendance-close-${row.userId}'),
+            onPressed: () => _close(context, record),
+            child: Text(context.t('attSetOut')),
+          ),
         if (canVoid && !record.pending && record.id.isNotEmpty)
           TextButton(
             key: ValueKey('attendance-void-${row.userId}'),
@@ -143,6 +150,10 @@ class _AttendanceRowTile extends StatelessWidget {
 
   String _label(BuildContext context, AttendanceRecord r) {
     if (!r.present) return context.t('att_${r.status}');
+    if (r.open && r.checkIn != null) return context.t('attInSince').replaceAll('{t}', clockTime(r.checkIn!));
+    if (r.checkIn != null && r.checkOut != null && r.hours != null) {
+      return '${clockTime(r.checkIn!)}–${clockTime(r.checkOut!)} · ${r.hours!.toStringAsFixed(r.hours! % 1 == 0 ? 0 : 1)} h';
+    }
     return r.hours == null ? context.t('attPresent') : '${context.t('attPresent')} · ${r.hours!.toStringAsFixed(r.hours! % 1 == 0 ? 0 : 1)} h';
   }
 
@@ -178,6 +189,22 @@ class _AttendanceRowTile extends StatelessWidget {
     final result = await context.read<EmployeesProvider>().recordAttendance(row.userId, status: status, hours: hours);
     if (!context.mounted) return;
     if (!result.success) _say(context, result.error ?? 'Could not save');
+  }
+
+  /// A shift left open: the time the person left, on the day they came in
+  /// (a time before the time in is the next morning, a night shift).
+  Future<void> _close(BuildContext context, AttendanceRecord record) async {
+    final inAt = record.checkIn!.toLocal();
+    final picked = await showTimePicker(
+      context: context,
+      helpText: context.t('attSetOutTitle').replaceAll('{name}', row.name),
+      initialTime: TimeOfDay.fromDateTime(inAt.add(const Duration(hours: 8))),
+    );
+    if (picked == null || !context.mounted) return;
+    var out = DateTime(inAt.year, inAt.month, inAt.day, picked.hour, picked.minute);
+    if (!out.isAfter(inAt)) out = out.add(const Duration(days: 1));
+    final result = await context.read<EmployeesProvider>().closeShift(record, out);
+    if (context.mounted && !result.success) _say(context, result.error ?? 'Could not save');
   }
 
   Future<void> _void(BuildContext context, AttendanceRecord record) async {
