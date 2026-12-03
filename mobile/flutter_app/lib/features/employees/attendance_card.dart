@@ -44,7 +44,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
     final picked = await showDatePicker(context: context, initialDate: _day, firstDate: now.subtract(const Duration(days: 60)), lastDate: now);
     if (picked == null || !mounted) return;
     setState(() => _day = picked);
-    await context.read<EmployeesProvider>().loadAttendance(picked);
+    final provider = context.read<EmployeesProvider>();
+    await provider.loadAttendance(picked);
+    provider.loadWorkTime(picked);
   }
 
   @override

@@ -128,3 +128,236 @@ class LabourSummary {
     );
   }
 }
+
+// ------------------------------------------------ labour attribution (W10)
+
+/// One piece of work a person's hours are on that day: a work time entry or
+/// a record that holds hours (crop operation, work order labour, roster).
+class WorkItem {
+  const WorkItem({required this.sourceType, required this.sourceId, required this.hours, required this.targetType,
+      required this.targetId, required this.targetLabel, this.task, this.pending = false});
+
+  final String sourceType;
+  final String sourceId;
+  final double hours;
+  final String targetType;
+  final String targetId;
+  final String targetLabel;
+  final String? task;
+  /// Recorded on this tablet, waiting in the outbox.
+  final bool pending;
+
+  /// Only work time entries are corrected here; the other records where they were made.
+  bool get isEntry => sourceType == 'work_time';
+
+  factory WorkItem.fromJson(Map<String, dynamic> j) => WorkItem(
+        sourceType: '${j['source_type'] ?? 'work_time'}',
+        sourceId: '${j['source_id'] ?? ''}',
+        hours: _num(j['hours']) ?? 0,
+        targetType: '${j['target_type'] ?? ''}',
+        targetId: '${j['target_id'] ?? ''}',
+        targetLabel: '${j['target_label'] ?? j['target_id'] ?? ''}',
+        task: j['task'] as String?,
+      );
+}
+
+/// A person's day: hours at work against hours on work.
+class WorkDayRow {
+  const WorkDayRow({required this.userId, required this.name, this.attendance, this.hoursAtWork, this.hoursOnWork = 0,
+      this.hoursUnallocated = 0, this.hoursOverallocated = 0, this.work = const []});
+
+  final String userId;
+  final String name;
+  final String? attendance;
+  final double? hoursAtWork;
+  final double hoursOnWork;
+  final double hoursUnallocated;
+  final double hoursOverallocated;
+  final List<WorkItem> work;
+
+  factory WorkDayRow.fromJson(Map<String, dynamic> j) => WorkDayRow(
+        userId: '${j['user_id']}',
+        name: '${j['name'] ?? ''}',
+        attendance: j['attendance'] as String?,
+        hoursAtWork: _num(j['hours_at_work']),
+        hoursOnWork: _num(j['hours_on_work']) ?? 0,
+        hoursUnallocated: _num(j['hours_unallocated']) ?? 0,
+        hoursOverallocated: _num(j['hours_overallocated']) ?? 0,
+        work: [for (final w in (j['work'] as List? ?? const [])) WorkItem.fromJson((w as Map).cast<String, dynamic>())],
+      );
+
+  /// With a piece of work added on this tablet (the totals follow).
+  WorkDayRow withWork(WorkItem item) {
+    final on = hoursOnWork + item.hours;
+    final at = hoursAtWork;
+    return WorkDayRow(
+      userId: userId, name: name, attendance: attendance, hoursAtWork: at, hoursOnWork: on,
+      hoursUnallocated: at == null || at <= on ? 0 : at - on,
+      hoursOverallocated: at != null && on > at ? on - at : 0,
+      work: [...work, item],
+    );
+  }
+
+  WorkDayRow withoutWork(String sourceId) {
+    final gone = work.where((w) => w.sourceId == sourceId).fold<double>(0, (s, w) => s + w.hours);
+    final on = hoursOnWork - gone;
+    final at = hoursAtWork;
+    return WorkDayRow(
+      userId: userId, name: name, attendance: attendance, hoursAtWork: at, hoursOnWork: on,
+      hoursUnallocated: at == null || at <= on ? 0 : at - on,
+      hoursOverallocated: at != null && on > at ? on - at : 0,
+      work: [for (final w in work) if (w.sourceId != sourceId) w],
+    );
+  }
+}
+
+/// What time can be put against.
+class WorkTarget {
+  const WorkTarget({required this.type, required this.id, required this.label});
+  final String type;
+  final String id;
+  final String label;
+}
+
+class WorkTargets {
+  const WorkTargets({this.groups = const [], this.cropCycles = const [], this.workOrders = const [], this.activities = const [], this.tasks = const []});
+
+  final List<WorkTarget> groups;
+  final List<WorkTarget> cropCycles;
+  final List<WorkTarget> workOrders;
+  final List<WorkTarget> activities;
+  final List<String> tasks;
+
+  static const empty = WorkTargets();
+
+  factory WorkTargets.fromJson(Object? json) {
+    if (json is! Map) return empty;
+    List<WorkTarget> list(String key, String type) => [
+          for (final x in (json[key] as List? ?? const []))
+            if (x is Map) WorkTarget(type: type, id: '${x['id']}', label: '${x['label'] ?? x['id']}')
+        ];
+    return WorkTargets(
+      groups: list('groups', 'group'),
+      cropCycles: list('crop_cycles', 'crop_cycle'),
+      workOrders: list('work_orders', 'work_order'),
+      activities: [for (final a in (json['activities'] as List? ?? const [])) WorkTarget(type: 'activity', id: '$a', label: '$a')],
+      tasks: [for (final t in (json['tasks'] as List? ?? const [])) '$t'],
+    );
+  }
+}
+
+/// One allocation in the attribution report: whose hours, on what, at which
+/// rate, from which record (the trace behind every labour cost).
+class AttributionLine {
+  const AttributionLine({required this.name, required this.day, required this.hours, required this.targetType, required this.targetId,
+      required this.sourceType, this.cost, this.basis, this.rateBasis, this.rateAmount, this.rateCurrency, this.unpricedReason});
+
+  final String name;
+  final String day;
+  final double hours;
+  final String targetType;
+  final String targetId;
+  final String sourceType;
+  final double? cost;
+  final String? basis;
+  final String? rateBasis;
+  final double? rateAmount;
+  final String? rateCurrency;
+  final String? unpricedReason;
+
+  factory AttributionLine.fromJson(Map<String, dynamic> j) {
+    final rate = j['rate'] is Map ? (j['rate'] as Map) : null;
+    return AttributionLine(
+      name: '${j['name'] ?? ''}',
+      day: '${j['day'] ?? ''}',
+      hours: _num(j['hours']) ?? 0,
+      targetType: '${j['target_type'] ?? ''}',
+      targetId: '${j['target_id'] ?? ''}',
+      sourceType: '${j['source_type'] ?? ''}',
+      cost: _num(j['cost']),
+      basis: j['basis'] as String?,
+      rateBasis: rate?['basis'] as String?,
+      rateAmount: _num(rate?['amount']),
+      rateCurrency: rate?['currency'] as String?,
+      unpricedReason: j['unpriced_reason'] as String?,
+    );
+  }
+}
+
+class AttributionTarget {
+  const AttributionTarget({required this.type, required this.id, required this.label, required this.costCentre, required this.hours,
+      this.cost, this.unpricedHours = 0, this.complete = true});
+
+  final String type;
+  final String id;
+  final String label;
+  final String costCentre;
+  final double hours;
+  /// Null when the reader may not see money.
+  final double? cost;
+  final double unpricedHours;
+  final bool complete;
+
+  factory AttributionTarget.fromJson(Map<String, dynamic> j) => AttributionTarget(
+        type: '${j['target_type']}',
+        id: '${j['target_id']}',
+        label: '${j['label'] ?? j['target_id']}',
+        costCentre: '${j['cost_centre'] ?? 'general'}',
+        hours: _num(j['hours']) ?? 0,
+        cost: _num(j['cost']),
+        unpricedHours: _num(j['unpriced_hours']) ?? 0,
+        complete: j['complete'] != false,
+      );
+}
+
+class AttributionFlag {
+  const AttributionFlag({required this.kind, required this.message, required this.action});
+  final String kind;
+  final String message;
+  final String action;
+}
+
+class LabourAttribution {
+  const LabourAttribution({this.targets = const [], this.lines = const [], this.flags = const [], this.withMoney = false,
+      this.hoursAtWork = 0, this.hoursOnWork = 0, this.hoursUnallocated = 0, this.unpricedHours = 0, this.allocatedCost, this.unallocatedCost,
+      this.costCentres = const {}});
+
+  final List<AttributionTarget> targets;
+  final List<AttributionLine> lines;
+  final List<AttributionFlag> flags;
+  final bool withMoney;
+  final double hoursAtWork;
+  final double hoursOnWork;
+  final double hoursUnallocated;
+  final double unpricedHours;
+  final double? allocatedCost;
+  final double? unallocatedCost;
+  final Map<String, double> costCentres;
+
+  static const empty = LabourAttribution();
+
+  List<AttributionLine> linesOf(AttributionTarget t) => [for (final l in lines) if (l.targetType == t.type && l.targetId == t.id) l];
+
+  factory LabourAttribution.fromJson(Object? json) {
+    if (json is! Map) return empty;
+    final totals = json['totals'] is Map ? json['totals'] as Map : const {};
+    return LabourAttribution(
+      targets: [for (final t in (json['targets'] as List? ?? const [])) AttributionTarget.fromJson((t as Map).cast<String, dynamic>())],
+      lines: [for (final l in (json['lines'] as List? ?? const [])) AttributionLine.fromJson((l as Map).cast<String, dynamic>())],
+      flags: [
+        for (final f in (json['flags'] as List? ?? const []))
+          if (f is Map) AttributionFlag(kind: '${f['kind']}', message: '${f['message'] ?? ''}', action: '${f['action'] ?? ''}')
+      ],
+      withMoney: json['with_money'] == true,
+      hoursAtWork: _num(totals['hours_at_work']) ?? 0,
+      hoursOnWork: _num(totals['hours_on_work']) ?? 0,
+      hoursUnallocated: _num(totals['hours_unallocated']) ?? 0,
+      unpricedHours: _num(totals['unpriced_hours']) ?? 0,
+      allocatedCost: _num(totals['allocated_cost']),
+      unallocatedCost: _num(totals['unallocated_cost']),
+      costCentres: json['cost_centres'] is Map
+          ? {for (final e in (json['cost_centres'] as Map).entries) '${e.key}': _num(e.value) ?? 0}
+          : const {},
+    );
+  }
+}

@@ -18,6 +18,7 @@ import 'audit_history_screen.dart';
 import 'employee_form.dart';
 import 'permission_matrix.dart';
 import 'responsibilities_dialog.dart';
+import 'work_time_card.dart';
 
 /// Settings > Employees & Responsibilities (tech spec §8/§9).
 ///
@@ -92,6 +93,18 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 Expanded(flex: 3, child: AttendanceCard()),
                 SizedBox(width: FarmSpacing.md),
                 Expanded(flex: 2, child: LabourCard()),
+              ]);
+            }),
+            // W10: where the hours went, and what the labour cost on each piece of work.
+            const SizedBox(height: FarmSpacing.md),
+            LayoutBuilder(builder: (context, c) {
+              if (c.maxWidth < 900) {
+                return const Column(children: [WorkTimeCard(), SizedBox(height: FarmSpacing.md), LabourCostCard()]);
+              }
+              return const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 3, child: WorkTimeCard()),
+                SizedBox(width: FarmSpacing.md),
+                Expanded(flex: 2, child: LabourCostCard()),
               ]);
             }),
           ],
