@@ -1,5 +1,29 @@
 # Releases
 
+## v0.8.24 (2026-12-03) — Who is at work, who is covering, what the labour costs
+
+- **Attendance on the Employees page.**
+  - One tap per person, for today or a past day: present (with the hours), absent, on leave or sick.
+  - A wrong day is corrected with its reason and recorded again, never edited.
+  - Offline, a record waits in the outbox.
+- **An absence that leaves a duty uncovered appears in Today's Priorities.**
+  - Example: "Milking of Dairy Herd: nobody today — Karim Youssef is sick".
+  - The item goes away once someone present is responsible for the duty.
+- **Attendance still not recorded at 10:00** for people due at work appears in Today's Priorities, on farms that record attendance.
+- **Pay rates** (hourly, daily or monthly; USD or LBP) from a date.
+  - A new rate closes the previous one.
+  - Rates are never edited.
+  - Setting them needs the Employees approval right.
+- **Labour, last 30 days:** days and hours worked against hours booked on crops, equipment and visits, and their cost.
+  - Each day is priced at the rate in force that day.
+  - A day with no hours on an hourly rate, or no rate at all, is shown as unpriced, not zero.
+  - The money is shown only to the Employees approval right or Finance.
+
+**The server needs migration `e2a4c6e8f0b1` (attendance and pay rates).**
+- Labour cost is calculated, not posted to expenses.
+- This is a pre-release, not production-ready.
+- It has not been tested on a physical tablet.
+
 ## v0.8.23 (2026-12-02) — Crop cycles compared, documents on the records, the tank's lab test
 
 - **How did this crop cycle do, and why?**
