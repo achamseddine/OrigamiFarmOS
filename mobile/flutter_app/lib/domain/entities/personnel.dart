@@ -213,10 +213,45 @@ class WorkDayRow {
 
 /// What time can be put against.
 class WorkTarget {
-  const WorkTarget({required this.type, required this.id, required this.label});
+  const WorkTarget({required this.type, required this.id, required this.label, this.tasks = const []});
   final String type;
   final String id;
   final String label;
+
+  /// For a suggestion: the person's duties there that are tasks.
+  final List<String> tasks;
+
+  bool same(WorkTarget o) => o.type == type && o.id == id;
+
+  factory WorkTarget.suggested(Map j) => WorkTarget(
+        type: '${j['target_type']}',
+        id: '${j['target_id']}',
+        label: '${j['label'] ?? j['target_id']}',
+        tasks: [for (final t in (j['tasks'] as List? ?? const [])) '$t'],
+      );
+}
+
+/// Dairy labour per litre milked (W11), against the period before.
+class DairyPerLitre {
+  const DairyPerLitre({required this.cost, required this.litres, this.perLitre, this.baselinePerLitre, this.unpricedHours = 0,
+      this.complete = true});
+  final double cost;
+  final double litres;
+  final double? perLitre;
+  final double? baselinePerLitre;
+  final double unpricedHours;
+  final bool complete;
+
+  static DairyPerLitre? fromJson(Object? j) => j is Map
+      ? DairyPerLitre(
+          cost: _num(j['cost']) ?? 0,
+          litres: _num(j['litres']) ?? 0,
+          perLitre: _num(j['per_litre']),
+          baselinePerLitre: _num(j['baseline_per_litre']),
+          unpricedHours: _num(j['unpriced_hours']) ?? 0,
+          complete: j['complete'] != false,
+        )
+      : null;
 }
 
 class WorkTargets {
@@ -320,8 +355,9 @@ class AttributionFlag {
 class LabourAttribution {
   const LabourAttribution({this.targets = const [], this.lines = const [], this.flags = const [], this.withMoney = false,
       this.hoursAtWork = 0, this.hoursOnWork = 0, this.hoursUnallocated = 0, this.unpricedHours = 0, this.allocatedCost, this.unallocatedCost,
-      this.costCentres = const {}});
+      this.costCentres = const {}, this.dairyPerLitre});
 
+  final DairyPerLitre? dairyPerLitre;
   final List<AttributionTarget> targets;
   final List<AttributionLine> lines;
   final List<AttributionFlag> flags;
@@ -358,6 +394,7 @@ class LabourAttribution {
       costCentres: json['cost_centres'] is Map
           ? {for (final e in (json['cost_centres'] as Map).entries) '${e.key}': _num(e.value) ?? 0}
           : const {},
+      dairyPerLitre: DairyPerLitre.fromJson(json['dairy_per_litre']),
     );
   }
 }
