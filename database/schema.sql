@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 174 tables, 84 secondary indexes.
+-- 176 tables, 86 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -529,6 +529,23 @@ CREATE TABLE nutrition_requirement_sets (
     FOREIGN KEY(species_code) REFERENCES species (code)
 );
 CREATE INDEX ix_nutrition_requirement_sets_farm_id ON nutrition_requirement_sets (farm_id);
+
+CREATE TABLE payroll_runs (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    month DATE NOT NULL,
+    state VARCHAR(10) NOT NULL,
+    excluded JSON NOT NULL,
+    posted_by VARCHAR(36) NOT NULL,
+    posted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    void_reason VARCHAR(300),
+    voided_by VARCHAR(36),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_payroll_runs_state CHECK (state IN ('posted', 'voided')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id)
+);
+CREATE UNIQUE INDEX uq_payroll_runs_posted_month ON payroll_runs (farm_id, month) WHERE state = 'posted';
 
 CREATE TABLE priority_actions (
     id VARCHAR(36) NOT NULL,
@@ -1742,6 +1759,29 @@ CREATE TABLE medicine_products (
     FOREIGN KEY(strength_uom) REFERENCES units_of_measure (code),
     FOREIGN KEY(pack_uom) REFERENCES units_of_measure (code)
 );
+
+CREATE TABLE payroll_lines (
+    id VARCHAR(36) NOT NULL,
+    run_id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    amount FLOAT NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    days_present INTEGER NOT NULL,
+    days_away INTEGER NOT NULL,
+    hours_attended FLOAT NOT NULL,
+    bases VARCHAR(40) NOT NULL,
+    activity VARCHAR(20) NOT NULL,
+    expense_id VARCHAR(36),
+    PRIMARY KEY (id),
+    CONSTRAINT uq_payroll_lines_person UNIQUE (run_id, user_id, currency),
+    CONSTRAINT ck_payroll_lines_amount CHECK (amount > 0),
+    FOREIGN KEY(run_id) REFERENCES payroll_runs (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(user_id) REFERENCES users (id),
+    FOREIGN KEY(expense_id) REFERENCES expenses (id)
+);
+CREATE INDEX ix_payroll_lines_user ON payroll_lines (user_id);
 
 CREATE TABLE production_batches (
     id VARCHAR(36) NOT NULL,

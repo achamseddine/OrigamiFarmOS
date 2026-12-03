@@ -214,6 +214,62 @@ class EmployeesProvider extends ChangeNotifier {
             'valid_from': isoDay(from),
           }));
 
+  // ------------------------------------------------------------ payroll (W10)
+  /// The first day of the month on the payroll card (last month by default).
+  DateTime payrollMonth = DateTime(DateTime.now().year, DateTime.now().month - 1);
+  PayrollPreview? payrollPreview;
+  /// The run posted for [payrollMonth], if any.
+  PayrollRun? payrollRun;
+
+  static String isoMonth(DateTime m) => '${m.year.toString().padLeft(4, '0')}-${m.month.toString().padLeft(2, '0')}';
+
+  Future<void> loadPayroll([DateTime? month]) async {
+    if (month != null) payrollMonth = DateTime(month.year, month.month);
+    final key = isoMonth(payrollMonth);
+    try {
+      payrollPreview = PayrollPreview.fromJson(await _api.get('/payroll/preview', query: {'month': key}));
+      final runId = payrollPreview?.postedRunId;
+      payrollRun = runId == null ? null : PayrollRun.fromJson(await _api.get('/payroll/runs/$runId'));
+    } on ApiException {
+      payrollPreview = null;
+      payrollRun = null;
+    }
+    notifyListeners();
+  }
+
+  /// Posts the month once; people with a problem are left out with a reason.
+  Future<WriteResult> postPayroll(Map<String, String> leftOut) async {
+    final result = await _api.write(() => _api.post('/payroll/runs', body: {
+          'month': isoMonth(payrollMonth),
+          'exclude': [for (final e in leftOut.entries) {'user_id': e.key, 'reason': e.value}],
+        }));
+    if (result.success && !result.queued) {
+      payrollRun = PayrollRun.fromJson(result.data);
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<WriteResult> voidPayroll(String reason) async {
+    final run = payrollRun;
+    if (run == null) return WriteResult.fail('No payroll run');
+    final result = await _api.write(() => _api.post('/payroll/runs/${run.id}/void', body: {'reason': reason.trim()}));
+    if (result.success) await loadPayroll();
+    return result;
+  }
+
+  /// A person's wages paid: their labour expense marked paid.
+  Future<WriteResult> payWages(PayrollLine line) async {
+    final run = payrollRun;
+    if (run == null || line.expenseId == null) return WriteResult.fail('No expense');
+    final result = await _api.write(() => _api.post('/finance/expenses/${line.expenseId}/paid', body: const {}));
+    if (result.success) {
+      payrollRun = run.withLines([for (final l in run.lines) l.id == line.id ? l.asPaid() : l]);
+      notifyListeners();
+    }
+    return result;
+  }
+
   Future<void> loadAudit({String? entityType, String? entityId, String? module, String? userId}) async {
     try {
       final json = await _api.get('/audit', query: {

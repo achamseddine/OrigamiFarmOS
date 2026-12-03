@@ -8,13 +8,15 @@ hour of their work costs.
   the hours, or the times in and out) or away (absent, on leave, sick). A
   wrong record is voided with a reason and a new one recorded; only one
   active record per person and day.
+* `payroll_runs` / `payroll_lines` (W10) — a month's wages posted once: a line
+  per person and currency, each one labour expense owed to that person.
 """
 from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, Index, String, Text, text
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -78,3 +80,57 @@ class Attendance(Base):
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(36))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class PayrollRun(Base):
+    """A month's wages, posted once (vision gap W10): one line per person and
+    currency, each posted as one labour expense owed to that person. Voided
+    with a reason (its expenses cancelled) while nothing is paid; one posted
+    run per farm and month."""
+
+    __tablename__ = "payroll_runs"
+    __table_args__ = (
+        CheckConstraint("state IN ('posted', 'voided')", name="ck_payroll_runs_state"),
+        Index("uq_payroll_runs_posted_month", "farm_id", "month", unique=True,
+              sqlite_where=text("state = 'posted'"), postgresql_where=text("state = 'posted'")),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    # The first day of the month paid.
+    month: Mapped[date] = mapped_column(Date)
+    state: Mapped[str] = mapped_column(String(10), default="posted")
+    # People left out of this run on purpose, each with the reason given.
+    excluded: Mapped[list] = mapped_column(JSON, default=list)
+    posted_by: Mapped[str] = mapped_column(String(36))
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    void_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    voided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PayrollLine(Base):
+    """One person's wages in one currency for a run, as computed at posting
+    (kept as it was, whatever rates or attendance change later)."""
+
+    __tablename__ = "payroll_lines"
+    __table_args__ = (
+        UniqueConstraint("run_id", "user_id", "currency", name="uq_payroll_lines_person"),
+        CheckConstraint("amount > 0", name="ck_payroll_lines_amount"),
+        Index("ix_payroll_lines_user", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    run_id: Mapped[str] = mapped_column(String(36), ForeignKey("payroll_runs.id"))
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3))
+    days_present: Mapped[int] = mapped_column(Integer, default=0)
+    days_away: Mapped[int] = mapped_column(Integer, default=0)
+    hours_attended: Mapped[float] = mapped_column(Float, default=0)
+    # How it was paid in the month: hourly, daily, monthly (or several).
+    bases: Mapped[str] = mapped_column(String(40))
+    activity: Mapped[str] = mapped_column(String(20))
+    # The labour expense this line was posted as (owed until paid).
+    expense_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("expenses.id"), nullable=True)

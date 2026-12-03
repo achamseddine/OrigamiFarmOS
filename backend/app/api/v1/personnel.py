@@ -1,12 +1,16 @@
 """Personnel (vision gap W9): attendance per farm day, pay rates and the labour
 summary. Attendance is recorded under Employees (create; a void needs edit);
 pay rates need the Employees approval right; the summary shows money only to
-someone with that right or with Finance."""
+someone with that right or with Finance.
+
+Payroll (W10): a month's wages posted once as labour expenses — posted and
+voided with the Employees approval right; read also with Finance; each person
+reads their own."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +20,7 @@ from app.core import permissions as perms
 from app.db.base import get_db
 from app.domain import models
 from app.services import farm_time
+from app.services import payroll_service as payroll
 from app.services import personnel_service as ps
 
 router = APIRouter(tags=["personnel"])
@@ -37,6 +42,16 @@ class AttendanceIn(BaseModel):
     reason: str | None = Field(None, max_length=300)
 
 
+class LeftOut(BaseModel):
+    user_id: str
+    reason: str = Field(..., max_length=300)
+
+
+class PayrollIn(BaseModel):
+    month: str = Field(description="YYYY-MM, a month that is over")
+    exclude: list[LeftOut] = Field(default_factory=list)
+
+
 class VoidIn(BaseModel):
     reason: str = Field(..., max_length=300)
 
@@ -47,6 +62,12 @@ class PayRateIn(BaseModel):
     currency: str = "USD"
     valid_from: date
     notes: str | None = Field(None, max_length=1000)
+
+
+def _payroll_reader(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> models.User:
+    if not (user_can(db, user, perms.EMPLOYEES, perms.APPROVE) or user_can(db, user, perms.FINANCE, perms.VIEW)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Payroll is the farm manager's (Employees approval) or Finance's.")
+    return user
 
 
 def _run(fn):
@@ -124,3 +145,44 @@ def labour_summary(start: date | None = None, end: date | None = None, db: Sessi
     out = _run(lambda: ps.labour_summary(db, user.farm_id, start, end, with_money=money))
     out["with_money"] = money
     return out
+
+
+# ---------------------------------------------------------------- payroll (W10)
+@router.get("/payroll/preview")
+def payroll_preview(month: str, db: Session = Depends(get_db), user: models.User = Depends(_payroll_reader)) -> dict:
+    """What the month's run would post, person by person, and what stops it."""
+    return _run(lambda: payroll.preview(db, user.farm_id, payroll.parse_month(month)))
+
+
+@router.get("/payroll/runs")
+def payroll_runs(db: Session = Depends(get_db), user: models.User = Depends(_payroll_reader)) -> list[dict]:
+    return payroll.runs(db, user.farm_id)
+
+
+@router.get("/payroll/runs/{run_id}")
+def payroll_run(run_id: str, db: Session = Depends(get_db), user: models.User = Depends(_payroll_reader)) -> dict:
+    return payroll.run_dict(db, _run(lambda: payroll.get_run(db, user.farm_id, run_id)))
+
+
+@router.post("/payroll/runs", status_code=status.HTTP_201_CREATED)
+def post_payroll(payload: PayrollIn, response: Response, db: Session = Depends(get_db), user: models.User = Depends(_PAY)) -> dict:
+    """Posts the month once; the month already posted answers 200 with that run."""
+    run, created = _run(lambda: payroll.post_run(db, user, month=payroll.parse_month(payload.month),
+                                                 exclude=[x.model_dump() for x in payload.exclude]))
+    db.commit()
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return payroll.run_dict(db, run)
+
+
+@router.post("/payroll/runs/{run_id}/void")
+def void_payroll(run_id: str, payload: VoidIn, db: Session = Depends(get_db), user: models.User = Depends(_PAY)) -> dict:
+    run = _run(lambda: payroll.void_run(db, user, payroll.get_run(db, user.farm_id, run_id), reason=payload.reason))
+    db.commit()
+    return payroll.run_dict(db, run)
+
+
+@router.get("/me/pay")
+def my_pay(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> list[dict]:
+    """A person's own wages, month by month, whatever their grants."""
+    return payroll.my_pay(db, user)

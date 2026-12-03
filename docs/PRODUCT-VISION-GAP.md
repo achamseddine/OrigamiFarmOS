@@ -23,11 +23,11 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
-| Personnel (attendance, payroll) | 🔴 → 🟡 (W9) | Attendance per day, pay rates, labour hours and cost against booked work, uncovered-duty alerts; no payroll run or payslips. |
+| Personnel (attendance, payroll) | 🔴 → 🟡 (W9, W10) | Attendance per day, pay rates, labour hours and cost against booked work, uncovered-duty alerts; a month's wages posted once as labour owed per person (W10). No payslip document or advances. |
 
 ## Prioritized backlog
 
-Next after W9: labour cost per animal group and crop cycle from attendance, or the per-workflow follow-ups below.
+Next after W10: labour cost per animal group and crop cycle from attendance, a worker's own pay on their tablet, or the per-workflow follow-ups below.
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -37,7 +37,8 @@ Next after W9: labour cost per animal group and crop cycle from attendance, or t
 5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
-8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: a monthly payroll run posted once to expenses; clock-in by the worker's own tablet.
+8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: clock-in by the worker's own tablet.
+9. **W10 Payroll run.** Done (branch `claude/w10-payroll`). Follow-up: a payslip document; advances deducted; each person's own pay on their tablet (the endpoint `/me/pay` exists).
 
 ## Completed workflows
 
@@ -160,5 +161,30 @@ Next after W9: labour cost per animal group and crop cycle from attendance, or t
   accrual, uncovered duties, attendance not recorded); Flutter `attendance_test.dart` (5) and the layout sweep. Migration
   `e2a4c6e8f0b1`.
 - **Still incomplete:** labour cost is computed, not posted to expenses (cow profitability still reads labour from expenses,
-  so nothing is counted twice); no payroll run, payslips or advances; no worker self clock-in; coverage compares the same
-  scope only (a species-wide responsibility does not cover one group).
+  so nothing is counted twice) — W10 posts it; no worker self clock-in; coverage compares the same scope only (a
+  species-wide responsibility does not cover one group).
+
+### W10 — A month's wages, posted once (branch `claude/w10-payroll`)
+- **Farm problem:** wages were computed (W9) but never reached the books: the month's labour cost, what is still owed to
+  whom, and cow profitability's labour all depended on someone typing a labour expense by hand, once, correctly.
+- **The user can now:** on the Employees page (Employees approval right), preview last month's wages person by person
+  (days present and away, pay per currency), see what stops the run, leave a person out with a reason, and post the month.
+  Each person's wages become one labour expense owed to them, in the month they were earned; pay it per person from the
+  card (or in Sales & Finance). A run is voided with its reason while none of it is paid, then posted again. EN/AR, tablet
+  and web; offline the post waits in the outbox (one run however often it is sent).
+- **Origami detects:** days present with no rate (or no hours on an hourly rate) and a daily or hourly rate with no
+  attendance recorded all month — the run stops until fixed or the person is left out with a reason; labour expenses already
+  typed by hand for the month — pointed out so wages are not counted twice.
+- **Rules kept:** only a month that is over; one posted run per farm and month (a database constraint), so a retry returns
+  the same run; one expense per payroll line (the expenses' linked-record constraint); lines kept as computed at posting
+  (a later rate or attendance correction means void and post again); a void cancels its expenses with the reason and is
+  refused once anything is paid; LBP wages need the month-end exchange rate (refused, never guessed). The expense's activity
+  is the one activity of everything the person looked after that month (dairy herd → dairy, so cow profitability picks it up
+  as dairy labour), else general. Posting and voiding need the Employees approval right; Finance reads runs; each person
+  reads their own pay (`/me/pay`).
+- **Connected:** W9 attendance and pay rates, responsibilities, Sales & Finance expenses (owed, P&L, cash), cow
+  profitability, audit log and events (`payroll_posted`, `payroll_voided`).
+- **Tested:** `tests/test_payroll.py` (2: the month posted once with its rules, permissions, void, repost and a paid run;
+  hourly pay without attendance stops the run); Flutter `payroll_test.dart` (3). Migration `f4b6d8a0c2e3`.
+- **Still incomplete:** no payslip document; advances and deductions are not recorded; the worker's own pay is an endpoint
+  without a screen yet; a salary is not reduced for unpaid leave (the farm's leave policy is not recorded).

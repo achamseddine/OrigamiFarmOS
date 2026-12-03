@@ -1056,6 +1056,171 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/payroll/preview:
+    get:
+      tags:
+      - personnel
+      summary: Payroll Preview
+      description: What the month's run would post, person by person, and what stops it.
+      operationId: payroll_preview_api_v1_payroll_preview_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Month
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Payroll Preview Api V1 Payroll Preview Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/payroll/runs:
+    get:
+      tags:
+      - personnel
+      summary: Payroll Runs
+      operationId: payroll_runs_api_v1_payroll_runs_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response Payroll Runs Api V1 Payroll Runs Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - personnel
+      summary: Post Payroll
+      description: Posts the month once; the month already posted answers 200 with that run.
+      operationId: post_payroll_api_v1_payroll_runs_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayrollIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Post Payroll Api V1 Payroll Runs Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/payroll/runs/{run_id}:
+    get:
+      tags:
+      - personnel
+      summary: Payroll Run
+      operationId: payroll_run_api_v1_payroll_runs__run_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Payroll Run Api V1 Payroll Runs  Run Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/payroll/runs/{run_id}/void:
+    post:
+      tags:
+      - personnel
+      summary: Void Payroll
+      operationId: void_payroll_api_v1_payroll_runs__run_id__void_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Run Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Void Payroll Api V1 Payroll Runs  Run Id  Void Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/pay:
+    get:
+      tags:
+      - personnel
+      summary: My Pay
+      description: A person's own wages, month by month, whatever their grants.
+      operationId: my_pay_api_v1_me_pay_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  additionalProperties: true
+                  type: object
+                type: array
+                title: Response My Pay Api V1 Me Pay Get
+      security:
+      - HTTPBearer: []
   /api/v1/notifications:
     get:
       tags:
@@ -22335,6 +22500,20 @@ components:
       required:
       - requirement_set_id
       title: LeastCostCreate
+    LeftOut:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        reason:
+          type: string
+          maxLength: 300
+          title: Reason
+      type: object
+      required:
+      - user_id
+      - reason
+      title: LeftOut
     LifeStageOut:
       properties:
         code:
@@ -25304,6 +25483,21 @@ components:
       description: 'POST /finance/payments — one payment for several sales of one buyer
 
         (the milk collector''s weekly payment).'
+    PayrollIn:
+      properties:
+        month:
+          type: string
+          title: Month
+          description: YYYY-MM, a month that is over
+        exclude:
+          items:
+            $ref: '#/components/schemas/LeftOut'
+          type: array
+          title: Exclude
+      type: object
+      required:
+      - month
+      title: PayrollIn
     PermissionSet:
       properties:
         permissions:

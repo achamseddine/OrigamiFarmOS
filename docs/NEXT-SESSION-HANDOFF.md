@@ -1,26 +1,24 @@
-# Next-session handoff (2026-12-02, v0.8.23)
+# Next-session handoff (2026-12-03, v0.8.24)
 
 ## Current state
-- **v0.8.23 merged:** [PR #49](https://github.com/achamseddine/OrigamiFarmOS/pull/49), merge commit `cec8629`, on
-  `claude/origami-farmos-tablet-mvp-u88i3e`. Built from that commit: `tablet-v0.8.23-build-115` (app-release.apk) and
-  `web-v0.8.23-build-44` (origami-farmos-web.zip).
-  - **W6:** crop cycles compared.
-  - **W7:** documents, migration `d8f0a2c4e6b7`.
-  - **Tank lab test** from the Milk page.
-  - **Verified on PR #49's head `010c05f`:** `verify-all.sh` with PostgreSQL 16, 14/14; CI green.
-- **Earlier:** v0.8.22 (W1–W5) is merge `88e7002`.
-- **In progress:** W9 Personnel on branch `claude/w9-personnel`.
-  - Attendance per farm day, pay rates, the labour summary, and uncovered-duty and missing-attendance items.
-  - Migration `e2a4c6e8f0b1`.
-  - Its PR goes to the main tablet branch.
-- **Live backlog:** `docs/PRODUCT-VISION-GAP.md`. Every workflow there lists what was tested and what is still incomplete.
-- **Next executable step:**
-  1. Merge the W9 PR once its CI is green.
-  2. Release v0.8.24 at the next meaningful milestone.
-  3. Then the next backlog item: labour cost per group or crop cycle from attendance, or the per-workflow follow-ups.
+- **v0.8.24 released:** [PR #51](https://github.com/achamseddine/OrigamiFarmOS/pull/51), merge commit `b1dea37`, on
+  `claude/origami-farmos-tablet-mvp-u88i3e`. Built from that commit: `tablet-v0.8.24-build-117` (app-release.apk) and
+  `web-v0.8.24-build-46` (origami-farmos-web.zip).
+  - **W9 Personnel** ([PR #50](https://github.com/achamseddine/OrigamiFarmOS/pull/50), merge `140030f`): attendance per
+    farm day, pay rates, the labour summary, uncovered-duty and missing-attendance items. Migration `e2a4c6e8f0b1`.
+  - **Verified:** `verify-all.sh` with PostgreSQL 16, 14/14 on W9's `76708c3`; CI green on `0b98e37`.
+- **In progress:** W10 Payroll on branch `claude/w10-payroll` — a month's wages posted once as labour expenses owed per
+  person, voided with a reason while unpaid, paid per person. Migration `f4b6d8a0c2e3`. Its PR goes to the main tablet branch.
+- **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
+- **Next executable step:** merge the W10 PR once CI is green; release at the next milestone; then labour cost per group or
+  crop cycle, or the worker's own pay screen.
 - **Not validated by any of this:** a physical tablet, the real farm, production.
 - **Awaiting the owner's decision:** whether to delete the stray dev-branch prereleases (`tablet-v0.8.21-build-108..112`,
   `tablet-v0.8.22-build-113`, `web-v0.8.22-build-42`).
+
+## Earlier state (v0.8.23)
+- **v0.8.23:** merged as `cec8629` ([PR #49](https://github.com/achamseddine/OrigamiFarmOS/pull/49)): W6 crop cycles
+  compared, W7 documents (migration `d8f0a2c4e6b7`), tank lab test. Built: `tablet-v0.8.23-build-115`, `web-v0.8.23-build-44`.
 
 ## Earlier state (v0.8.22)
 - **v0.8.22:** merged as `88e7002` ([PR #48](https://github.com/achamseddine/OrigamiFarmOS/pull/48)).

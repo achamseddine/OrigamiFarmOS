@@ -470,7 +470,10 @@ def get_expense(db: Session, expense_id: str, farm_id: str) -> models.Expense:
 def record_expense(db: Session, user: models.User, *, category: str, description: str | None, amount: float, currency: str | None,
                    exchange_rate: float | None, incurred_at: datetime | None, supplier_id: str | None, supplier_name: str | None,
                    payment_status: str, due_date: datetime | None, reference: str | None, notes: str | None, activity: str | None,
-                   confirm_duplicate: bool) -> models.Expense:
+                   confirm_duplicate: bool, linked_entity_type: str | None = None, linked_entity_id: str | None = None) -> models.Expense:
+    """An expense or a bill. One posted from another record ([linked_entity_type]
+    / [linked_entity_id], e.g. a payroll line) is that record's one expense —
+    the database keeps it to one — so it is not checked against look-alikes."""
     if category not in EXPENSE_CATEGORIES:
         raise FinanceError(f"category must be one of {list(EXPENSE_CATEGORIES)}")
     if payment_status not in PAYMENT_STATUSES:
@@ -486,7 +489,7 @@ def record_expense(db: Session, user: models.User, *, category: str, description
     desc = (description or "").strip()[:300] or None
 
     lo, hi = duplicates.near(at)
-    earlier = db.scalar(select(models.Expense).where(
+    earlier = None if linked_entity_type else db.scalar(select(models.Expense).where(
         models.Expense.farm_id == farm_id, models.Expense.status == "recorded", models.Expense.category == category,
         models.Expense.amount == usd, (models.Expense.supplier_id == sup_id) if sup_id else models.Expense.supplier_id.is_(None),
         models.Expense.incurred_at >= lo, models.Expense.incurred_at <= hi))
@@ -498,7 +501,8 @@ def record_expense(db: Session, user: models.User, *, category: str, description
         incurred_at=at, description=desc, payment_status=payment_status, due_date=due if payment_status == "pending" else None,
         paid_at=at if payment_status == "paid" else None, reference=(reference or "").strip()[:120] or None,
         notes=(notes or "").strip() or None, status="recorded", original_amount=original, original_currency=original_cur,
-        exchange_rate=rate, activity=activity or ACTIVITY_OF_CATEGORY.get(category, "general"), recorded_by=user.id, created_at=now())
+        exchange_rate=rate, activity=activity or ACTIVITY_OF_CATEGORY.get(category, "general"), recorded_by=user.id, created_at=now(),
+        linked_entity_type=linked_entity_type, linked_entity_id=linked_entity_id)
     db.add(row)
     db.flush()
     duplicates.log_confirmed(db, farm_id=farm_id, entity_type="expense", entity_id=row.id, match_id=match.id if match else None,

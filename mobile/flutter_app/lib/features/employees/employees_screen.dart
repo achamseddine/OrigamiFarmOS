@@ -16,6 +16,7 @@ import '../../providers/employees_provider.dart';
 import 'attendance_card.dart';
 import 'audit_history_screen.dart';
 import 'employee_form.dart';
+import 'payroll_card.dart';
 import 'permission_matrix.dart';
 import 'responsibilities_dialog.dart';
 
@@ -94,6 +95,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 Expanded(flex: 2, child: LabourCard()),
               ]);
             }),
+            // W10: the month's wages, posted once (the Employees approval right).
+            if (access.can(FarmModule.employees, PermissionAction.approve)) ...[
+              const SizedBox(height: FarmSpacing.md),
+              const PayrollCard(),
+            ],
           ],
           const SizedBox(height: FarmSpacing.md),
           Row(children: [
