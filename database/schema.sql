@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 174 tables, 84 secondary indexes.
+-- 175 tables, 87 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -1293,6 +1293,34 @@ CREATE TABLE work_responsibilities (
     FOREIGN KEY(user_id) REFERENCES users (id)
 );
 CREATE INDEX ix_work_responsibilities_user ON work_responsibilities (user_id);
+
+CREATE TABLE work_time_entries (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    work_date DATE NOT NULL,
+    hours FLOAT NOT NULL,
+    target_type VARCHAR(20) NOT NULL,
+    target_id VARCHAR(36) NOT NULL,
+    task VARCHAR(20),
+    notes VARCHAR(300),
+    client_ref VARCHAR(64),
+    state VARCHAR(10) NOT NULL,
+    void_reason VARCHAR(300),
+    voided_by VARCHAR(36),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    recorded_by VARCHAR(36) NOT NULL,
+    recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_work_time_entries_hours CHECK (hours > 0 AND hours <= 24),
+    CONSTRAINT ck_work_time_entries_target CHECK (target_type IN ('animal', 'group', 'crop_cycle', 'work_order', 'activity')),
+    CONSTRAINT ck_work_time_entries_state CHECK (state IN ('active', 'voided')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(user_id) REFERENCES users (id)
+);
+CREATE INDEX ix_work_time_entries_farm_day ON work_time_entries (farm_id, work_date);
+CREATE INDEX ix_work_time_entries_user_day ON work_time_entries (user_id, work_date);
+CREATE UNIQUE INDEX uq_work_time_entries_client_ref ON work_time_entries (farm_id, client_ref) WHERE client_ref IS NOT NULL;
 
 CREATE TABLE animal_group_memberships (
     id VARCHAR(36) NOT NULL,

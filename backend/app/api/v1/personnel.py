@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from app.core import permissions as perms
 from app.db.base import get_db
 from app.domain import models
 from app.services import farm_time
+from app.services import labour_attribution_service as la
 from app.services import personnel_service as ps
 
 router = APIRouter(tags=["personnel"])
@@ -37,6 +38,17 @@ class AttendanceIn(BaseModel):
     reason: str | None = Field(None, max_length=300)
 
 
+class WorkTimeIn(BaseModel):
+    user_id: str | None = Field(None, description="Whose time; omitted: the person recording it")
+    work_date: date
+    hours: float
+    target_type: str = Field(description="animal | group | crop_cycle | work_order | activity")
+    target_id: str = Field(..., max_length=36)
+    task: str | None = None
+    notes: str | None = Field(None, max_length=300)
+    client_ref: str | None = Field(None, max_length=64, description="Generated on the tablet; a resend is the same entry")
+
+
 class VoidIn(BaseModel):
     reason: str = Field(..., max_length=300)
 
@@ -52,8 +64,12 @@ class PayRateIn(BaseModel):
 def _run(fn):
     try:
         return fn()
-    except ps.PersonnelError as exc:
+    except (ps.PersonnelError, la.AttributionError) as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def _money(db: Session, user: models.User) -> bool:
+    return user_can(db, user, perms.EMPLOYEES, perms.APPROVE) or user_can(db, user, perms.FINANCE, perms.VIEW)
 
 
 def _period(db: Session, farm_id: str, start: date | None, end: date | None) -> tuple[date, date]:
@@ -120,7 +136,64 @@ def set_pay_rate(employee_id: str, payload: PayRateIn, db: Session = Depends(get
 @router.get("/labour/summary")
 def labour_summary(start: date | None = None, end: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(_SUMMARY)) -> dict:
     start, end = _period(db, user.farm_id, start, end)
-    money = user_can(db, user, perms.EMPLOYEES, perms.APPROVE) or user_can(db, user, perms.FINANCE, perms.VIEW)
+    money = _money(db, user)
     out = _run(lambda: ps.labour_summary(db, user.farm_id, start, end, with_money=money))
     out["with_money"] = money
     return out
+
+
+# ------------------------------------------------- labour cost attribution (W10)
+@router.get("/work-time/targets")
+def work_time_targets(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    """The groups, crop cycles, open work orders and activities time can be put against."""
+    return la.targets(db, user.farm_id)
+
+
+@router.get("/work-time/day")
+def work_time_day(day: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(_VIEW)) -> dict:
+    """Everyone active that day: hours at work, each piece of work, allocated and unallocated."""
+    day = day or farm_time.today(db, user.farm_id)
+    return {"date": day.isoformat(), "people": la.day_sheet(db, user.farm_id, day)}
+
+
+@router.get("/me/work-time")
+def my_work_time(day: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    day = day or farm_time.today(db, user.farm_id)
+    return {"date": day.isoformat(), "people": la.day_sheet(db, user.farm_id, day, user_id=user.id)}
+
+
+@router.post("/work-time", status_code=status.HTTP_201_CREATED)
+def record_work_time(payload: WorkTimeIn, response: Response, db: Session = Depends(get_db),
+                     user: models.User = Depends(get_current_user)) -> dict:
+    """A person records their own time; someone else's needs Employees create."""
+    whose = payload.user_id or user.id
+    if whose != user.id and not user_can(db, user, perms.EMPLOYEES, perms.CREATE):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Recording someone else's work time needs Employees — ask the farm manager.")
+    entry, new = _run(lambda: la.record_entry(db, user, user_id=whose, work_date=payload.work_date, hours=payload.hours,
+                                              target_type=payload.target_type, target_id=payload.target_id, task=payload.task,
+                                              notes=payload.notes, client_ref=payload.client_ref))
+    db.commit()
+    if not new:
+        response.status_code = status.HTTP_200_OK
+    return la.entry_dict(entry)
+
+
+@router.post("/work-time/{entry_id}/void")
+def void_work_time(entry_id: str, payload: VoidIn, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
+    """A correction: the person's own entry, or anyone's with Employees edit."""
+    entry = _run(lambda: la.get_entry(db, user.farm_id, entry_id))
+    if entry.user_id != user.id and not user_can(db, user, perms.EMPLOYEES, perms.EDIT):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Correcting someone else's work time needs Employees edit.")
+    _run(lambda: la.void_entry(db, user, entry, reason=payload.reason))
+    db.commit()
+    return la.entry_dict(entry)
+
+
+@router.get("/labour/attribution")
+def labour_attribution(start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
+                       user: models.User = Depends(_SUMMARY)) -> dict:
+    """Labour by animal, group, crop cycle, work order and activity: hours, cost
+    at the rate in force, unallocated and unpriced, each line traceable to its
+    person, rate and work record. Money for Employees approval or Finance."""
+    start, end = _period(db, user.farm_id, start, end)
+    return _run(lambda: la.report(db, user.farm_id, start, end, with_money=_money(db, user)))

@@ -43,6 +43,7 @@ from app.domain import models
 from app.domain import pharmacy_models as pm
 from app.repositories.base import ensure_utc
 from app.services import farm_reports_service as reports
+from app.services import labour_attribution_service as la
 from app.services import milk_safety_service as safety
 
 EPS = 1e-9
@@ -59,6 +60,9 @@ RULES = {
     "group_medicine": "A group dose's cost ÷ its head count, to each member at the time.",
     "dairy_overheads": "Dairy labour and electricity (expenses of the dairy activity not linked to an animal or group) "
                        "shared by days in milk; other labour and electricity is unallocated.",
+    "labour": "With attendance recorded in the period, labour is the time spent on a cow, her group (÷ its members that day) or "
+              "dairy work (shared by days in milk), at each person's rate that day (labour attribution); staff wages typed as "
+              "labour expenses are then not added again. Without attendance, labour comes from labour expenses as before.",
 }
 
 
@@ -202,9 +206,17 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
                                                             models.Expense.incurred_at >= lo, models.Expense.incurred_at < hi)))
     dairy_overheads = {"labour": 0.0, "power": 0.0}
     unallocated = {"labour": 0.0, "power": 0.0}
+    # W10: with attendance recorded in the period, labour is the time spent on
+    # the herd priced at each person's rate; staff wages typed as expenses are
+    # then not added again (a contractor's labour expense still is).
+    labour = la.attributed(db, farm_id, start, end)
+    wages_not_added = 0.0
     for e in expenses:
         kind = "labour" if e.category in LABOUR else ("power" if e.category in POWER else ("vet" if e.category in VET else None))
         if kind is None:
+            continue
+        if kind == "labour" and labour["basis"] == "attributed" and la.is_staff_wage(e):
+            wages_not_added += e.amount
             continue
         if e.linked_entity_type in ("feed_lot", "medicine_lot"):
             continue  # stock bought: a cost when used (the doses above), never twice
@@ -226,6 +238,32 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             dairy_overheads[kind] += e.amount
         else:
             unallocated[kind] += e.amount
+    lab_attr = {"to_animals": 0.0, "to_groups": 0.0, "dairy_activity": 0.0, "elsewhere": 0.0, "unpriced_hours": 0.0, "lines": 0}
+    for a in labour["allocations"]:
+        dairy = la.cost_centre(db, a.target_type, a.target_id) == "dairy"
+        if a.cost is None:
+            if dairy:
+                lab_attr["unpriced_hours"] += a.hours
+            continue
+        if not dairy:
+            lab_attr["elsewhere"] += a.cost
+            continue
+        lab_attr["lines"] += 1
+        if a.target_type == "animal":
+            if a.target_id in rows:
+                rows[a.target_id]["labour"] += a.cost
+                lab_attr["to_animals"] += a.cost
+            else:
+                lab_attr["elsewhere"] += a.cost
+        elif a.target_type == "group":
+            noon = datetime.combine(a.day, datetime.min.time(), tzinfo=tz) + timedelta(hours=12)
+            members = [m for m in _members_at(db, a.target_id, noon) if m in rows]
+            for m in members:
+                rows[m]["labour"] += a.cost / len(members)
+            lab_attr["to_groups" if members else "elsewhere"] += a.cost
+        else:
+            dairy_overheads["labour"] += a.cost
+            lab_attr["dairy_activity"] += a.cost
     cow_days = sum(len(r["days_in_milk"]) for r in rows.values())
     for r in rows.values():
         share = len(r["days_in_milk"]) / cow_days if cow_days else 0.0
@@ -255,6 +293,8 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             unknown.append("feed_without_price")
         if r["medicine_unpriced"]:
             unknown.append("medicine_without_cost")
+        if lab_attr["unpriced_hours"] > EPS:
+            unknown.append("labour_not_priced")
         out_rows.append({
             "animal_id": animal.id, "tag": animal.tag, "name": animal.name, "species": animal.species,
             "am_l": _r(r["am_l"], 1), "pm_l": _r(r["pm_l"], 1), "total_l": _r(r["total_l"], 1), "saleable_l": _r(r["saleable_l"], 1),
@@ -294,6 +334,11 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             "group_feed_cost": {"canonical": _r(group_feed_total), "attributed_to_these_animals": _r(group_feed_attributed),
                                 "to_other_heads": _r(group_feed_total - group_feed_attributed)},
             "dairy_overheads": {"labour": _r(dairy_overheads["labour"]), "power": _r(dairy_overheads["power"]), "shared_by": "days_in_milk"},
+            "labour": {"basis": labour["basis"], "attributed_to_animals": _r(lab_attr["to_animals"]),
+                       "attributed_to_groups": _r(lab_attr["to_groups"]), "attributed_dairy_activity": _r(lab_attr["dairy_activity"]),
+                       "attributed_elsewhere": _r(lab_attr["elsewhere"]), "unpriced_hours": _r(lab_attr["unpriced_hours"]),
+                       "staff_wage_expenses_not_added": _r(wages_not_added),
+                       "complete": lab_attr["unpriced_hours"] < EPS},
         },
         "rules": RULES,
     }

@@ -600,6 +600,17 @@ def work_order_costs(wo: mm.MaintenanceWorkOrder) -> dict:
 
 
 def work_order_dict(db: Session, wo: mm.MaintenanceWorkOrder) -> dict:
+    """The work order, with its staff hours priced at each person's rate that
+    day beside the labour cost recorded on it (W10 labour attribution)."""
+    from app.services import labour_attribution_service as la  # local: it reads work orders
+
+    out = _work_order_dict(db, wo)
+    t = la.target_labour(db, wo.farm_id, "work_order", wo.id)
+    out["labour_attribution"] = {"hours": t["hours"], "priced_at_rates": t["computed_cost"], "unpriced_hours": t["unpriced_hours"]}
+    return out
+
+
+def _work_order_dict(db: Session, wo: mm.MaintenanceWorkOrder) -> dict:
     asset = db.get(plm.FarmAsset, wo.asset_id)
 
     def name(item_id: str) -> str | None:

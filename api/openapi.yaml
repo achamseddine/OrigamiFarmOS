@@ -1056,6 +1056,205 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/work-time/targets:
+    get:
+      tags:
+      - personnel
+      summary: Work Time Targets
+      description: The groups, crop cycles, open work orders and activities time can be put against.
+      operationId: work_time_targets_api_v1_work_time_targets_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Work Time Targets Api V1 Work Time Targets Get
+      security:
+      - HTTPBearer: []
+  /api/v1/work-time/day:
+    get:
+      tags:
+      - personnel
+      summary: Work Time Day
+      description: 'Everyone active that day: hours at work, each piece of work, allocated and unallocated.'
+      operationId: work_time_day_api_v1_work_time_day_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Day
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Work Time Day Api V1 Work Time Day Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me/work-time:
+    get:
+      tags:
+      - personnel
+      summary: My Work Time
+      operationId: my_work_time_api_v1_me_work_time_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: day
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Day
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response My Work Time Api V1 Me Work Time Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/work-time:
+    post:
+      tags:
+      - personnel
+      summary: Record Work Time
+      description: A person records their own time; someone else's needs Employees create.
+      operationId: record_work_time_api_v1_work_time_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkTimeIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Record Work Time Api V1 Work Time Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/work-time/{entry_id}/void:
+    post:
+      tags:
+      - personnel
+      summary: Void Work Time
+      description: 'A correction: the person''s own entry, or anyone''s with Employees edit.'
+      operationId: void_work_time_api_v1_work_time__entry_id__void_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entry Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Void Work Time Api V1 Work Time  Entry Id  Void Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/labour/attribution:
+    get:
+      tags:
+      - personnel
+      summary: Labour Attribution
+      description: 'Labour by animal, group, crop cycle, work order and activity: hours, cost
+
+        at the rate in force, unallocated and unpriced, each line traceable to its
+
+        person, rate and work record. Money for Employees approval or Finance.'
+      operationId: labour_attribution_api_v1_labour_attribution_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: start
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Start
+      - name: end
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: End
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Labour Attribution Api V1 Labour Attribution Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/notifications:
     get:
       tags:
@@ -30845,6 +31044,54 @@ components:
           title: Started At
       type: object
       title: WorkOrderStartIn
+    WorkTimeIn:
+      properties:
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+          description: 'Whose time; omitted: the person recording it'
+        work_date:
+          type: string
+          format: date
+          title: Work Date
+        hours:
+          type: number
+          title: Hours
+        target_type:
+          type: string
+          title: Target Type
+          description: animal | group | crop_cycle | work_order | activity
+        target_id:
+          type: string
+          maxLength: 36
+          title: Target Id
+        task:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Task
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Notes
+        client_ref:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Client Ref
+          description: Generated on the tablet; a resend is the same entry
+      type: object
+      required:
+      - work_date
+      - hours
+      - target_type
+      - target_id
+      title: WorkTimeIn
   securitySchemes:
     HTTPBearer:
       type: http
