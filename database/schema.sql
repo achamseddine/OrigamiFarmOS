@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 172 tables, 81 secondary indexes.
+-- 174 tables, 84 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -802,6 +802,31 @@ CREATE TABLE approval_requests (
 CREATE INDEX ix_approval_requests_status ON approval_requests (farm_id, status);
 CREATE INDEX ix_approval_requests_target ON approval_requests (farm_id, target_id);
 
+CREATE TABLE attendance_records (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    work_date DATE NOT NULL,
+    status VARCHAR(10) NOT NULL,
+    check_in TIMESTAMP WITH TIME ZONE,
+    check_out TIMESTAMP WITH TIME ZONE,
+    hours FLOAT,
+    reason VARCHAR(300),
+    state VARCHAR(10) NOT NULL,
+    void_reason VARCHAR(300),
+    voided_by VARCHAR(36),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    recorded_by VARCHAR(36) NOT NULL,
+    recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_attendance_records_status CHECK (status IN ('present', 'absent', 'leave', 'sick')),
+    CONSTRAINT ck_attendance_records_state CHECK (state IN ('active', 'voided')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(user_id) REFERENCES users (id)
+);
+CREATE INDEX ix_attendance_records_farm_day ON attendance_records (farm_id, work_date);
+CREATE UNIQUE INDEX uq_attendance_records_active_day ON attendance_records (user_id, work_date) WHERE state = 'active';
+
 CREATE TABLE crop_plantings (
     id VARCHAR(36) NOT NULL,
     farm_id VARCHAR(36) NOT NULL,
@@ -853,6 +878,26 @@ CREATE TABLE emergency_protocol_versions (
     CONSTRAINT uq_emergency_protocol_version_no UNIQUE (emergency_protocol_id, version_no),
     FOREIGN KEY(emergency_protocol_id) REFERENCES emergency_protocols (id)
 );
+
+CREATE TABLE employee_pay_rates (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    basis VARCHAR(10) NOT NULL,
+    amount FLOAT NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    notes TEXT,
+    created_by VARCHAR(36) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_employee_pay_rates_basis CHECK (basis IN ('hourly', 'daily', 'monthly')),
+    CONSTRAINT ck_employee_pay_rates_amount CHECK (amount >= 0),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(user_id) REFERENCES users (id)
+);
+CREATE INDEX ix_employee_pay_rates_user ON employee_pay_rates (user_id, valid_from);
 
 CREATE TABLE expenses (
     id VARCHAR(36) NOT NULL,

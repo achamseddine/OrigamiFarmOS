@@ -1,0 +1,126 @@
+"""Personnel (vision gap W9): attendance per farm day, pay rates and the labour
+summary. Attendance is recorded under Employees (create; a void needs edit);
+pay rates need the Employees approval right; the summary shows money only to
+someone with that right or with Finance."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, require_any_permission, require_permission, user_can
+from app.core import permissions as perms
+from app.db.base import get_db
+from app.domain import models
+from app.services import farm_time
+from app.services import personnel_service as ps
+
+router = APIRouter(tags=["personnel"])
+_VIEW = require_permission(perms.EMPLOYEES, perms.VIEW)
+_RECORD = require_permission(perms.EMPLOYEES, perms.CREATE)
+_VOID = require_permission(perms.EMPLOYEES, perms.EDIT)
+_PAY = require_permission(perms.EMPLOYEES, perms.APPROVE)
+# Labour hours are the Employees screen's; their cost is also Finance's.
+_SUMMARY = require_any_permission(perms.EMPLOYEES, perms.FINANCE, action=perms.VIEW)
+
+
+class AttendanceIn(BaseModel):
+    user_id: str
+    work_date: date
+    status: str = Field(description="present | absent | leave | sick")
+    hours: float | None = None
+    check_in: datetime | None = None
+    check_out: datetime | None = None
+    reason: str | None = Field(None, max_length=300)
+
+
+class VoidIn(BaseModel):
+    reason: str = Field(..., max_length=300)
+
+
+class PayRateIn(BaseModel):
+    basis: str = Field(description="hourly | daily | monthly")
+    amount: float
+    currency: str = "USD"
+    valid_from: date
+    notes: str | None = Field(None, max_length=1000)
+
+
+def _run(fn):
+    try:
+        return fn()
+    except ps.PersonnelError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def _period(db: Session, farm_id: str, start: date | None, end: date | None) -> tuple[date, date]:
+    end = end or farm_time.today(db, farm_id)
+    return start or end - timedelta(days=29), end
+
+
+def _names(db: Session, farm_id: str) -> dict[str, str]:
+    return dict(db.execute(select(models.User.id, models.User.name).where(models.User.farm_id == farm_id)).all())
+
+
+@router.get("/attendance/day")
+def day_sheet(day: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(_VIEW)) -> dict:
+    """Everyone active, with their record of the day or none yet."""
+    day = day or farm_time.today(db, user.farm_id)
+    return {"date": day.isoformat(), "people": ps.day_sheet(db, user.farm_id, day)}
+
+
+@router.get("/attendance")
+def attendance(start: date | None = None, end: date | None = None, user_id: str | None = None, include_voided: bool = False,
+               db: Session = Depends(get_db), user: models.User = Depends(_VIEW)) -> list[dict]:
+    start, end = _period(db, user.farm_id, start, end)
+    names = _names(db, user.farm_id)
+    return [ps.attendance_dict(r, names) for r in ps.attendance_list(db, user.farm_id, start, end, user_id=user_id, include_voided=include_voided)]
+
+
+@router.get("/me/attendance")
+def my_attendance(start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
+                  user: models.User = Depends(get_current_user)) -> list[dict]:
+    """A person's own days, whatever their grants."""
+    start, end = _period(db, user.farm_id, start, end)
+    return [ps.attendance_dict(r, {user.id: user.name}) for r in ps.attendance_list(db, user.farm_id, start, end, user_id=user.id)]
+
+
+@router.post("/attendance", status_code=status.HTTP_201_CREATED)
+def record(payload: AttendanceIn, db: Session = Depends(get_db), user: models.User = Depends(_RECORD)) -> dict:
+    rec = _run(lambda: ps.record_attendance(db, user, user_id=payload.user_id, work_date=payload.work_date, status=payload.status,
+                                            hours=payload.hours, check_in=payload.check_in, check_out=payload.check_out, reason=payload.reason))
+    db.commit()
+    return ps.attendance_dict(rec, _names(db, user.farm_id))
+
+
+@router.post("/attendance/{record_id}/void")
+def void(record_id: str, payload: VoidIn, db: Session = Depends(get_db), user: models.User = Depends(_VOID)) -> dict:
+    rec = _run(lambda: ps.void_attendance(db, user, ps.get_attendance(db, user.farm_id, record_id), reason=payload.reason))
+    db.commit()
+    return ps.attendance_dict(rec, _names(db, user.farm_id))
+
+
+@router.get("/employees/{employee_id}/pay-rates")
+def pay_rates(employee_id: str, db: Session = Depends(get_db), user: models.User = Depends(_PAY)) -> list[dict]:
+    _run(lambda: ps._employee(db, user.farm_id, employee_id))
+    return [ps.rate_dict(r) for r in ps.rates(db, user.farm_id, employee_id)]
+
+
+@router.post("/employees/{employee_id}/pay-rates", status_code=status.HTTP_201_CREATED)
+def set_pay_rate(employee_id: str, payload: PayRateIn, db: Session = Depends(get_db), user: models.User = Depends(_PAY)) -> dict:
+    rate = _run(lambda: ps.set_rate(db, user, user_id=employee_id, basis=payload.basis, amount=payload.amount, currency=payload.currency,
+                                    valid_from=payload.valid_from, notes=payload.notes))
+    db.commit()
+    return ps.rate_dict(rate)
+
+
+@router.get("/labour/summary")
+def labour_summary(start: date | None = None, end: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(_SUMMARY)) -> dict:
+    start, end = _period(db, user.farm_id, start, end)
+    money = user_can(db, user, perms.EMPLOYEES, perms.APPROVE) or user_can(db, user, perms.FINANCE, perms.VIEW)
+    out = _run(lambda: ps.labour_summary(db, user.farm_id, start, end, with_money=money))
+    out["with_money"] = money
+    return out

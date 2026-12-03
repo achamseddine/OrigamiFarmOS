@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from app.api.v1 import (
     documents,
     lab,
+    personnel,
     agriculture,
     approvals,
     animals,
@@ -141,6 +142,7 @@ app.include_router(users.router, prefix=api_prefix)
 app.include_router(employees.router, prefix=api_prefix)
 app.include_router(lab.router, prefix=api_prefix)
 app.include_router(documents.router, prefix=api_prefix)
+app.include_router(personnel.router, prefix=api_prefix)
 app.include_router(notifications.router, prefix=api_prefix)
 app.include_router(priorities.router, prefix=api_prefix)
 app.include_router(agriculture.router, prefix=api_prefix)
