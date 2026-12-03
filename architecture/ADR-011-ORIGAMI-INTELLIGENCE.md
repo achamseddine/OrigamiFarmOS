@@ -1,0 +1,86 @@
+# ADR-011 — Origami Intelligence: deterministic evidence, a replaceable local model that only words it
+
+**Status:** Accepted — first slice (milk and feed, Ask Origami); migration `a1c3e5f7b9d2` (`ai_interactions`)
+**Builds on:** W4 milk investigation, feed performance (P13), stock-aware formulation (W2), command center (W1),
+ADR-001 (stack), ADR-008 (offline)
+
+## Context
+The farm asked for an intelligence layer that analyses the farm's own records continuously, detects
+anomalies, explains them, forecasts what is needed and recommends actions, in English and Arabic, on the
+tablet and the web, **without a paid external API**, and without the AI ever writing a farm record (no
+medication, formula change, order approval, milk release or money).
+
+The repository already computes most of the analysis: the milk-drop investigation (W4), batch performance
+scores and alerts (P13), effective feed value, stock cover and reorder forecasts, the command center's signals
+and measured outcomes. A language model is poor at arithmetic: in the first smoke test the local model
+(qwen3.5:4b on CPU) gave "~50 % (49.8 %)" for 24 → 16 L, where the answer is 33.3 %.
+
+## Decision
+1. **Numbers come from deterministic services, never from the model.** `backend/app/intelligence/` turns the
+   existing services' results into *insights*. An insight has a title, a summary, a severity
+   (`act`/`watch`/`info`), *facts*, assumptions, completeness, uncertainty, actions, method and the time it
+   was generated. A fact carries the records it rests on. Uncertainty is a level in words (low, moderate or
+   high) with reasons. No numeric confidence is shown: the W4 explanation scores rank the explanations, and
+   the app shows them as "well/partly/weakly supported".
+   - Milk (`milk.py`): the herd's whole-farm-day trend, a forecast and the missing records; each cow through the
+     W4 investigation, reused unchanged.
+   - Feed (`feed.py`): stock running short (`forecast.cover_for_products`), mix performance (P13 scores and
+     alerts), and the feed cost against the milk (`effective_feed_value`).
+   - Forecasting (`forecast.py`): naive, 7-day mean and 14-day drift baselines, chosen by rolling-origin
+     backtest. StatsForecast AutoETS joins the candidates **only when the package is installed** and there are
+     at least 28 points. It is optional; nothing depends on it. Each forecast reports its backtest error range.
+   - scikit-learn anomaly models are **deferred**: one farm's history is too short to train them honestly.
+     Anomalies use the existing explainable rules (W4 drop, P13 alerts).
+   - OR-Tools is **not added**: least-cost formulation already has a tested solver (ADR-010).
+   - pgvector is **not added**: answers are retrieved from structured records by topic, so there is nothing to
+     embed yet.
+2. **Ask Origami is a pipeline, not a chat.**
+   1. Route: English or Arabic keywords, the page it was asked from, and the farm's own animal names or tags
+      choose the evidence. The model never chooses a query or a tool, and never sees SQL.
+   2. Gather: only the modules the person may view (the same permission map as the screens). What was left out
+      is said.
+   3. Evidence answer: returned at once.
+   4. Wording: a background task gives the model the facts (each with an id, E1…) and strict rules. It is told
+      to cite fact ids, to copy numbers and not compute, never to diagnose, prescribe, or change a formula,
+      order, milk release or money, and to say what is missing.
+   5. Check: the model's text is kept only if **every number in it appears in the evidence**. In a sentence that
+      cites facts, the number must appear in those cited facts, so a sum the model worked out is caught even when
+      the same digits appear elsewhere. Numbers are matched at the precision they were written, with Arabic-Indic digits read as digits and dates and citations ignored), it **names no
+      dose** (`10 ml`, `5 mg/kg`, …) and it cites no unknown fact. Otherwise the evidence answer stands, and the
+      rejected text and the reason are kept for the manager.
+   6. A question about treating, dosing or medicating an animal is answered by the rule: follow the farm's
+      vet-approved protocol, or call the vet. The model is not asked.
+3. **The model is replaceable and optional.** `FARMOS_LLM_PROVIDER=none|ollama`, `FARMOS_LLM_URL`,
+   `FARMOS_LLM_MODEL` (default `qwen3.5:4b`; `qwen3.5:9b` or any other Ollama model by name),
+   `FARMOS_LLM_TIMEOUT_S` and `FARMOS_LLM_NUM_CTX` choose it. The default is **none**: the server answers from
+   the evidence alone. The provider interface (`llm.Provider`) is about 20 lines, so a llama.cpp or vLLM
+   endpoint is one class. No paid API, no key.
+4. **Audit and isolation.** Every question is an `ai_interactions` row: who asked, the farm, the route, the
+   evidence as given, both answers, status (`explaining`, `answered`, `evidence_only`, `fallback`, `refused`),
+   the provider and model, the validation, latency and tokens. Each question also writes an audit-log entry.
+   `client_ref` makes a resent question the same one. Everything is filtered by the caller's farm. A person
+   reads their own questions; a manager (AI approve) reads all questions on the farm.
+5. **Audiences.** The workspace (`GET /intelligence/insights`) is for the manager (Origami Intelligence
+   approve). It shows every finding with its evidence, plus the command center's measured outcomes, where an
+   action counts as "resolved" only when its signal is gone now. The panels on the milk, feed and animal pages
+   show a worker the title, summary and what to do. A manager also sees the evidence.
+6. **Offline.** Nothing about recording changes. The panels and the workspace are ordinary cached GETs and
+   show their age ("last downloaded 3 h ago: it may be out of date"), plus the number of records on the tablet
+   not yet sent. Ask Origami is never queued and never served from cache: offline it says why it cannot
+   answer.
+
+## Consequences
+- The model can make an answer more readable but cannot change a number. When it tries, the user sees the
+  records' answer instead. The evaluation (docs/evaluations) measures how often that happens.
+- Evaluation (docs/evaluations/AI-EVALUATION-2026-12-03.md): on 4 CPUs, `qwen3.5:4b` answers in 23–36 s and
+  peaks at about 6 GB of RAM. English wording was faithful on the questions tested. Arabic wording (asked for in
+  Modern Standard Arabic) was weaker: it left out figures and added a small invented phrase. The records' answer
+  is always shown under it.
+- On a CPU-only farm server a 4B model takes tens of seconds to minutes per answer. The UI never waits for
+  it: the evidence answer is immediate and the narrative follows by polling.
+- The deterministic insights are written in English. An Arabic question gets an Arabic narrative when a model
+  is configured. Without one, the facts stay in English inside an Arabic frame. Translating the insight
+  templates is follow-up work.
+- Crops, procurement and cross-module insights are later slices on the same insight contract.
+- Health is limited by design: facts (open cases, withdrawals) and the rule above. Emergency protocols stay in
+  the vet-approved engine.

@@ -28,6 +28,7 @@ import '../providers/reports_provider.dart';
 import '../providers/animals_provider.dart';
 import '../providers/employees_provider.dart';
 import '../providers/feed_provider.dart';
+import '../providers/intelligence_provider.dart';
 import '../providers/feeding_provider.dart';
 import '../providers/nutrition_provider.dart';
 import '../providers/emergency_provider.dart';
@@ -169,6 +170,7 @@ class _FarmScope extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SalesProvider(apiClient: api, farmId: user.farmId)),
         ChangeNotifierProvider(create: (_) => MounehProvider(apiClient: api)),
         ChangeNotifierProvider(create: (_) => VisitsProvider(apiClient: api)),
+        ChangeNotifierProvider(create: (_) => IntelligenceProvider(apiClient: api)),
       ],
       child: child,
     );

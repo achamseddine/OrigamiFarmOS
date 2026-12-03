@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 175 tables, 87 secondary indexes.
+-- 176 tables, 89 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -721,6 +721,37 @@ CREATE TABLE visitor_profiles (
     PRIMARY KEY (id),
     FOREIGN KEY(farm_id) REFERENCES farms (id)
 );
+
+CREATE TABLE ai_interactions (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    question TEXT NOT NULL,
+    language VARCHAR(5) NOT NULL,
+    context_type VARCHAR(20),
+    context_id VARCHAR(36),
+    intents JSON NOT NULL,
+    evidence JSON NOT NULL,
+    evidence_answer TEXT NOT NULL,
+    answer TEXT,
+    status VARCHAR(20) NOT NULL,
+    provider VARCHAR(20),
+    model VARCHAR(80),
+    validation JSON NOT NULL,
+    error TEXT,
+    latency_ms INTEGER,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    client_ref VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    answered_at TIMESTAMP WITH TIME ZONE,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_ai_interactions_status CHECK (status IN ('explaining', 'answered', 'evidence_only', 'fallback', 'refused')),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(user_id) REFERENCES users (id)
+);
+CREATE INDEX ix_ai_interactions_farm_created ON ai_interactions (farm_id, created_at);
+CREATE UNIQUE INDEX uq_ai_interactions_client_ref ON ai_interactions (farm_id, user_id, client_ref) WHERE client_ref IS NOT NULL;
 
 CREATE TABLE animals (
     id VARCHAR(36) NOT NULL,

@@ -28,6 +28,7 @@ import '../../providers/livestock_provider.dart';
 import '../../providers/production_provider.dart';
 import 'held_milk_card.dart';
 import 'milk_awaiting_check_card.dart';
+import '../intelligence/intelligence_panel.dart';
 
 bool _isToday(DateTime d) {
   final now = DateTime.now();
@@ -168,6 +169,8 @@ class MilkProductionScreen extends StatelessWidget {
           const HeldMilkCard(),
           // After each milking: the calves, then the collector (v0.8.1).
           const MilkHandoverCard(),
+          // Origami Intelligence (ADR-011): the herd's trend, forecast and drops.
+          const IntelligencePanel(what: 'milk', contextType: 'milk'),
           const SizedBox(height: FarmSpacing.md),
           // What is in the tank and the milk sold from it.
           const MilkTankCard(),

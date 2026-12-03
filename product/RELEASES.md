@@ -1,5 +1,29 @@
 # Releases
 
+## v0.8.29 (2026-12-03) — Origami Intelligence: Ask Origami and explained insights, on a free local model
+
+- **Ask Origami (EN/AR), tablet and web.**
+  - A question about milk, feed or stock gets the records' answer at once: the facts it rests on, the records
+    counted, the assumptions, what data is missing and why the result is uncertain.
+  - When the farm runs a local model (Ollama, `qwen3.5:4b` by default; `qwen3.5:9b` can be set but was not evaluated), its wording of
+    that answer follows in 20–70 s. Every number in it must be in the facts its sentence cites; otherwise, or
+    if it names a dose, the wording is not shown and the records' answer stays.
+  - Medication and dose questions are answered by rule (follow the vet-approved protocol or call the vet); the
+    model is not asked.
+  - Offline, Ask is disabled and says so; nothing is queued.
+- **Intelligence page (managers):** milk and feed insights by severity, which modules were withheld, and the
+  outcomes of handled priorities.
+- **On the animal, Milk and Feed pages:** the insights for that page, with how old they are. Workers see the
+  insight and its actions only.
+- **Reused, not duplicated:** the milk-drop investigation, feed performance, stock and forecast services; the
+  forecast compares against naive baselines with a backtest.
+- **The AI changes nothing:** no medication, formula change, order approval, milk release or money movement.
+  Every question is kept with its evidence, the model's text (shown or rejected) and an audit entry.
+- **Migration `a1c3e5f7b9d2`:** the `ai_interactions` table.
+- The milk-drop confidence is shown in words ("Partly supported") instead of a percentage.
+- Pre-release: not production-ready. Arabic wording by the 4B model is weaker than English (see
+  `docs/evaluations/AI-EVALUATION-2026-12-03.md`).
+
 ## v0.8.28 (2026-12-03) — A positive residue holds the milk; connected findings; supplier quality
 
 - **Milk safety.**

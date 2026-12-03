@@ -43,6 +43,7 @@ import '../scan/qr_labels.dart';
 import 'animal_twin_tabs.dart';
 import 'capability_chips.dart';
 import 'reproduction_forms.dart';
+import '../intelligence/intelligence_panel.dart';
 
 /// Screen 4 — the Animal Digital Twin, laid out the way the V3 farm-wide
 /// prototype settled it (`prototypes/origami-farmos-v3.html`):
@@ -723,6 +724,8 @@ class _OverviewTab extends StatelessWidget {
         AnimalPhotosCard(animal: animal),
         // Vision gap W4: when her milk fell, what the records say about why.
         MilkInvestigationCard(animalId: animal.id),
+        // Origami Intelligence (ADR-011): her milk forecast, feed and health records, and Ask about her.
+        IntelligencePanel(key: ValueKey('ai-${animal.id}'), what: 'animal/${animal.id}', contextType: 'animal', contextId: animal.id),
         // Vision gap W7: her documents (vet reports, certificates).
         DocumentsCard(entityType: 'animal', entityId: animal.id, moduleCode: FarmModule.animals),
         // Vision gap W5: her milk tests from the lab.

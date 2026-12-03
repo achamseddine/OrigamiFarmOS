@@ -28,6 +28,7 @@ import 'tabs/programs_tab.dart';
 import 'tabs/buying_tab.dart';
 import 'tabs/silage_tab.dart';
 import 'tabs/traceability_tab.dart';
+import '../intelligence/intelligence_panel.dart';
 
 /// The Feed workspace (generic feed architecture §17): the tabs the spec
 /// names, over one provider. The first tab is the stock screen the app
@@ -116,6 +117,8 @@ class _FeedWorkspaceScreenState extends State<FeedWorkspaceScreen> {
         FeedGettingStartedCard(onFeed: () => setState(() => _tab = FeedWorkspaceTab.intake)),
         const SizedBox(height: FarmSpacing.sm),
         FeedKpiRow(feeding: feeding),
+        // Origami Intelligence (ADR-011): stock running short, mixes and feed economics.
+        const IntelligencePanel(what: 'feed', contextType: 'feed'),
       ],
       labels: [for (final t in tabs) context.t(_labels[t]!)],
       selected: tabs.indexOf(_tab),

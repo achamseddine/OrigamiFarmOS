@@ -60,7 +60,8 @@ void main() {
     expect(find.text('Her milk: last 3 days'), findsOneWidget);
     expect(find.text('16.0 L/day · 24.0 L before · -33.3 %'), findsOneWidget);
     expect(find.text('A health event around the drop'), findsOneWidget);
-    expect(find.text('60 %'), findsOneWidget);
+    expect(find.text('Partly supported'), findsOneWidget); // in words, not a made-up percentage (ADR-011)
+    expect(find.text('60 %'), findsNothing);
     expect(find.text('• lameness on 2026-11-29'), findsOneWidget);
     expect(find.text('Cannot be judged from the records'), findsOneWidget);
     expect(find.textContaining('Not a diagnosis'), findsOneWidget);

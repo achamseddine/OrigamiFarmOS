@@ -106,14 +106,15 @@ jobs:
       - name: Publish versioned APK prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tablet-v0.8.28-build-${{ github.run_number }}
+          tag_name: tablet-v0.8.29-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: "Origami FarmOS v0.8.28 — tablet APK 0.8.${{ github.run_number }}"
+          name: "Origami FarmOS v0.8.29 — tablet APK 0.8.${{ github.run_number }}"
           body: |
             **Build 0.8.${{ github.run_number }}** — commit ${{ github.sha }} on branch `${{ github.ref_name }}`.
             Release notes: [product/RELEASES.md at this commit](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/product/RELEASES.md).
 
             **Pre-release / on-farm test APK.** What is new since the last tablet build:
+            - **v0.8.29:** Origami Intelligence — Ask Origami (EN/AR) answers milk, feed and stock questions from the records at once, with the facts, missing data and uncertainty; a free local model (Ollama, optional) words the answer and every number is checked against the cited facts; dose questions are answered by rule; insights on the Intelligence page (managers) and on the animal, Milk and Feed pages; disabled offline; the AI changes no record. **The server needs migration `a1c3e5f7b9d2`.** Pre-release: not production-ready.
             - **v0.8.28:** A positive residue screen holds the cow's milk until a negative retest, and a positive tank screen stops sales and collection from the tank (the alert says the tank is not marked as physically closed); lab samples dated when taken; a cow's related findings are one card with what her milk drop costs a day; purchase proposals show each supplier's record on this farm and pass over a cheaper one with failed or held lots, with why — the manager may pick any quote. No migration. Pre-release: not production-ready.
             - **v0.8.27:** Clock in and out on My Day — the time of the tap (kept offline, sent once); the manager sees "Own tablet" and sets the time out of a shift left open; a shift open more than 14 h is a priority. No migration. Pre-release: not production-ready.
             - **v0.8.26:** My work today on My Day — a worker puts their own hours on the work they look after in one tap (their duty as the task, the hours left by default), corrects their own entry with a reason, offline with a client reference; dairy labour per litre milked against the period before. No migration. Pre-release: not production-ready.

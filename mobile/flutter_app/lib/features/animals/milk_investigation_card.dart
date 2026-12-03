@@ -55,8 +55,14 @@ class _MilkInvestigationCardState extends State<MilkInvestigationCard> {
                 for (final e in explanations) ...[
                   Row(children: [
                     Expanded(child: Text('${e['title']}', style: FarmTypography.textTheme.titleSmall)),
+                    // How well her records support it, in words: the score is a
+                    // ranking of the explanations, not a measured probability (ADR-011).
                     StatusPill(
-                      label: '${((e['confidence'] as num) * 100).round()} %',
+                      label: context.t((e['confidence'] as num) >= 0.7
+                          ? 'miSupportStrong'
+                          : (e['confidence'] as num) >= 0.4
+                              ? 'miSupportSome'
+                              : 'miSupportWeak'),
                       level: (e['confidence'] as num) >= 0.7 ? FarmStatusLevel.alert : FarmStatusLevel.watch,
                       dense: true,
                     ),

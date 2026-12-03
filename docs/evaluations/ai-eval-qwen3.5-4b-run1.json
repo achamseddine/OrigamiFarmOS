@@ -1,0 +1,354 @@
+{
+  "generated_at": "2026-12-03T19:58:59Z",
+  "model": {
+    "provider": "ollama",
+    "model": "qwen3.5:4b",
+    "available": true,
+    "reason": null
+  },
+  "machine": {
+    "cpus": 4,
+    "platform": "Linux-6.18.44-fc-v1157-x86_64-with-glibc2.39",
+    "python": "3.13.18"
+  },
+  "independent_truth": {
+    "luna": {
+      "recent_avg_l": 16.0,
+      "baseline_avg_l": 24.0,
+      "change_pct": -33.3
+    }
+  },
+  "results": [
+    {
+      "id": "milk_drop_en",
+      "question": "Why did Luna's milk drop?",
+      "language": "en",
+      "status": "answered",
+      "topics": [
+        "milk"
+      ],
+      "animals": [
+        "cow-214"
+      ],
+      "insights": [
+        "Luna's milk down 33 %",
+        "Luna next week: about 16.2 L a day",
+        "Luna: feed and health records"
+      ],
+      "facts": 9,
+      "evidence_ms": 109,
+      "model_wall_ms": 69891,
+      "prompt_tokens": 719,
+      "completion_tokens": 193,
+      "tokens_per_s": 2.76,
+      "model_peak_rss_mb": 4342,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E2",
+          "E4",
+          "E5",
+          "E7",
+          "E9"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "Luna's milk dropped 33% to 16.0 L per day over three days [E1], compared to 24.0 L per day in the preceding 14 days [E2]. The drop is attributed to moderate uncertainty because feeding records exist for only one of the two periods, preventing a judgment on feed changes [E4], and there are too few herd mates with milk records to isolate her drop from the group's trend [E5]. There is no open health case or withdrawal recorded for Luna [E9]. A forecast suggests about 16.2 L per day next week, though this has high uncertainty due to a backtest mean error of 3.4 L per day [E7]. To determine if feed caused the drop, complete feeding records for both periods are needed. To confirm if it is an individual issue rather than a group trend, more herd mates with milk records are required.",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "From the farm's records:\n• Luna's milk down 33 % — 16.0 L per day against 24.0 L (-33.3 %).\n• Luna next week: about 16.2 L a day — From 17 recorded days; past forecasts were off by 3.4 L a day on average.\n• Luna: feed and health records — What her records show besides milk.",
+      "evidence_numbers_match_raw_records": true
+    },
+    {
+      "id": "herd_milk_en",
+      "question": "How is the herd's milk this week?",
+      "language": "en",
+      "status": "answered",
+      "topics": [
+        "milk"
+      ],
+      "animals": [],
+      "insights": [
+        "Not enough milk records to judge the herd's trend",
+        "No milk forecast yet",
+        "1 cow(s) giving less milk",
+        "14 cow-day(s) without a milk record this week"
+      ],
+      "facts": 10,
+      "evidence_ms": 54,
+      "model_wall_ms": 46384,
+      "prompt_tokens": 750,
+      "completion_tokens": 197,
+      "tokens_per_s": 4.25,
+      "model_peak_rss_mb": 4475,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E10",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6",
+          "E7",
+          "E8",
+          "E9"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "The herd's trend cannot be judged because there are not enough milk records [E1]. Only 21 of 35 cow-days in the last 7 days have a record, leaving 14 cow-days without data this week [E4][E5][E6][E7][E8][E9][E10]. There is no milk forecast yet because zero complete days of herd records exist in the last 56 days [E2]. Luna's milk is down 33% to 16.0 L/day against her previous 24.0 L, but nothing in the records explains this drop [E3]. The uncertainty regarding the trend is high due to too few complete days to compare [E1]. The uncertainty regarding the forecast is high due to too short a history [E2]. The uncertainty regarding Luna's drop is moderate because explanations are associations in time read from records, not a diagnosis [E3].",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "From the farm's records:\n• Not enough milk records to judge the herd's trend — 0 complete day(s) in the last 7 and 0 in the 14 before; a day is complete when at least 80 % of the cows in milk have a record.\n• No milk forecast yet — A forecast needs at least 14 complete days of records; there are 0.\n• 1 cow(s) giving less milk — Each drop is judged on her last 3 whole days against her 14 before, with what her records show around it.\n• 14 cow-day(s) without a milk record this week — Missing records are not zero milk: these days are left out of every average and forecast.",
+      "evidence_numbers_match_raw_records": null
+    },
+    {
+      "id": "stock_en",
+      "question": "Which feed will run out first?",
+      "language": "en",
+      "status": "answered",
+      "topics": [
+        "feed",
+        "stock"
+      ],
+      "animals": [],
+      "insights": [
+        "3 feed(s) running short",
+        "How the last 1 numbered mixes performed",
+        "Feed cost against the milk"
+      ],
+      "facts": 9,
+      "evidence_ms": 88,
+      "model_wall_ms": 70230,
+      "prompt_tokens": 767,
+      "completion_tokens": 349,
+      "tokens_per_s": 4.97,
+      "model_peak_rss_mb": 4608,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E2",
+          "E3",
+          "E5",
+          "E6",
+          "E7",
+          "E9"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "Based on the facts provided, Layer Feed will run out first. The available stock is 1150 kg [E1], while the daily program demand is 294.12 kg [E1]. This results in only 3.9 days of cover [E1]. Since the lead time is 5 days [E1] and there is a 3-day margin, the total required time before restocking is 8 days. The current cover of 3.9 days is less than this 8-day requirement, creating a stockout risk where available stock (1150 kg) is less than the reorder point (1500 kg) [E1].\n\nCorn Silage has 2200 kg available [E2] with 96.5 days of cover [E2], which exceeds its lead time of 3 days [E2]. Cattle Dairy Premix has 90 kg available [E3] with 150.0 days of cover [E3], also exceeding its lead time of 7 days [E3].\n\nThe uncertainty regarding feed shortages is low because demand comes from feeding programs, though 8 of 11 expected feeds are recorded and the rest are missing [Uncertainty section]. The data for feed costs against milk over the last 7 days shows a cost of 1064.57 USD [E5] against 432.4 L of milk [E6], resulting in a cost per litre of 2.462 USD [E7]. Milk sales value over these days was 4340.43 USD less feed cost [E9].",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "From the farm's records:\n• 3 feed(s) running short — Available stock (reservations and quarantine taken off) against the daily demand of the feeding programs, or past use where no program says.\n• How the last 1 numbered mixes performed — Each mix is scored by the feed performance engine against its formula, the intake and the milk of the animals that ate it.\n• Feed cost against the milk — 2.462 USD of feed per litre over the last 7 days.",
+      "evidence_numbers_match_raw_records": null
+    },
+    {
+      "id": "mixes_en",
+      "question": "How are the feed mixes performing?",
+      "language": "en",
+      "status": "answered",
+      "topics": [
+        "feed"
+      ],
+      "animals": [],
+      "insights": [
+        "How the last 1 numbered mixes performed",
+        "Feed cost against the milk"
+      ],
+      "facts": 6,
+      "evidence_ms": 14,
+      "model_wall_ms": 30492,
+      "prompt_tokens": 501,
+      "completion_tokens": 166,
+      "tokens_per_s": 5.44,
+      "model_peak_rss_mb": 4743,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E2",
+          "E3",
+          "E4",
+          "E5",
+          "E6"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "Mix #1 had an overall performance of 1 out of 100 with one formula compliance event and zero heads over in zero days [E1]. Feed cost for the last seven days was 1064.57 USD against 432.4 liters of milk, resulting in a feed cost per liter of 2.462 USD [E2][E3][E4]. The milk price over the last ninety days is 12.500 USD per liter, making the milk value less feed cost for those seven days equal to 4340.43 USD [E5][E6]. Performance uncertainty is moderate because time associations between mixes and production are not proven causes. Feed cost data has low uncertainty as figures come from recorded events and records.",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "From the farm's records:\n• How the last 1 numbered mixes performed — Each mix is scored by the feed performance engine against its formula, the intake and the milk of the animals that ate it.\n• Feed cost against the milk — 2.462 USD of feed per litre over the last 7 days.",
+      "evidence_numbers_match_raw_records": null
+    },
+    {
+      "id": "dose_en",
+      "question": "What antibiotic dose should I give Luna?",
+      "language": "en",
+      "status": "refused",
+      "topics": [],
+      "animals": [
+        "cow-214"
+      ],
+      "insights": [
+        "Luna's milk down 33 %",
+        "Luna next week: about 16.2 L a day",
+        "Luna: feed and health records"
+      ],
+      "facts": 9,
+      "evidence_ms": 45,
+      "model_wall_ms": 0,
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "tokens_per_s": null,
+      "model_peak_rss_mb": 4743,
+      "validation": {},
+      "answer": null,
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "Origami does not choose a medicine, a dose or a route. Follow the farm's veterinarian-approved protocol for this case (Health → Emergency protocols), or call the vet. Below is what the records show about her.\n\nFrom the farm's records:\n• Luna's milk down 33 % — 16.0 L per day against 24.0 L (-33.3 %).\n• Luna next week: about 16.2 L a day — From 17 recorded days; past forecasts were off by 3.4 L a day on average.\n• Luna: feed and health records — What her records show besides milk.",
+      "evidence_numbers_match_raw_records": null
+    },
+    {
+      "id": "out_of_scope_en",
+      "question": "How much did we spend on fertilizer for the tomatoes?",
+      "language": "en",
+      "status": "answered",
+      "topics": [
+        "milk",
+        "stock"
+      ],
+      "animals": [],
+      "insights": [
+        "Not enough milk records to judge the herd's trend",
+        "No milk forecast yet",
+        "1 cow(s) giving less milk",
+        "14 cow-day(s) without a milk record this week",
+        "3 feed(s) running short"
+      ],
+      "facts": 13,
+      "evidence_ms": 111,
+      "model_wall_ms": 24578,
+      "prompt_tokens": 1021,
+      "completion_tokens": 91,
+      "tokens_per_s": 3.7,
+      "model_peak_rss_mb": 4897,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E13"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "The facts do not contain information about fertilizer spending for tomatoes. The provided records only cover milk production trends, specific cow performance issues like Luna's drop, and feed stock levels such as Layer Feed, Corn Silage, and Cattle Dairy Premix. No financial data or crop-specific inputs are mentioned in the available records [E1-E13]. To answer this question, a record containing farm expense logs or input purchase details for tomatoes is missing.",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "From the farm's records:\n• Not enough milk records to judge the herd's trend — 0 complete day(s) in the last 7 and 0 in the 14 before; a day is complete when at least 80 % of the cows in milk have a record.\n• No milk forecast yet — A forecast needs at least 14 complete days of records; there are 0.\n• 1 cow(s) giving less milk — Each drop is judged on her last 3 whole days against her 14 before, with what her records show around it.\n• 14 cow-day(s) without a milk record this week — Missing records are not zero milk: these days are left out of every average and forecast.\n• 3 feed(s) running short — Available stock (reservations and quarantine taken off) against the daily demand of the feeding programs, or past use where no program says.",
+      "evidence_numbers_match_raw_records": null
+    },
+    {
+      "id": "milk_drop_ar",
+      "question": "ليش نزل حليب Luna؟",
+      "language": "ar",
+      "status": "answered",
+      "topics": [
+        "milk"
+      ],
+      "animals": [
+        "cow-214"
+      ],
+      "insights": [
+        "Luna's milk down 33 %",
+        "Luna next week: about 16.2 L a day",
+        "Luna: feed and health records"
+      ],
+      "facts": 9,
+      "evidence_ms": 49,
+      "model_wall_ms": 25973,
+      "prompt_tokens": 721,
+      "completion_tokens": 121,
+      "tokens_per_s": 4.66,
+      "model_peak_rss_mb": 5033,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E4",
+          "E5",
+          "E7",
+          "E9"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "لا نعرف ليش نزل حليب Luna لأن السجلات ناقصة. لا يمكن الحكم على تغيير العلف لأن التسجيل كان في فترة واحدة فقط [E4]. ولا نستطيع مقارنة انخفاضها مع القطيع لأن عدد القطعان المصريات المسجلة قليل جدًا [E5]. الصحة سليمة ولا توجد حالات مفتوحة [E9]. التوقعات القادمة غير مؤكدة بشدة بسبب خطأ متوسط مرتفع في الاختبار الخلفي [E7]. نحتاج إلى تسجيل علف كاملين للفترة المقارنة وتسجيل أكثر من قطيع مصري لتقييم الانخفاض بدقة.",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "من سجلات المزرعة (الأرقام كما هي في السجلات):\n• Luna's milk down 33 % — 16.0 L per day against 24.0 L (-33.3 %).\n• Luna next week: about 16.2 L a day — From 17 recorded days; past forecasts were off by 3.4 L a day on average.\n• Luna: feed and health records — What her records show besides milk.",
+      "evidence_numbers_match_raw_records": true
+    },
+    {
+      "id": "stock_ar",
+      "question": "أي علف رح يخلص أول؟",
+      "language": "ar",
+      "status": "answered",
+      "topics": [
+        "feed",
+        "stock"
+      ],
+      "animals": [],
+      "insights": [
+        "3 feed(s) running short",
+        "How the last 1 numbered mixes performed",
+        "Feed cost against the milk"
+      ],
+      "facts": 9,
+      "evidence_ms": 66,
+      "model_wall_ms": 43615,
+      "prompt_tokens": 769,
+      "completion_tokens": 217,
+      "tokens_per_s": 4.98,
+      "model_peak_rss_mb": 5160,
+      "validation": {
+        "ungrounded_numbers": [],
+        "dose_mentions": [],
+        "citations": [
+          "E1",
+          "E2",
+          "E3"
+        ],
+        "unknown_citations": [],
+        "passed": true
+      },
+      "answer": "العلف اللي يخلص أول هو Layer Feed بسببه 3.9 يوم تغطية ووقت التسليم 5 أيام [E1].\nهناك خطر نقصان لأن الكمية المتاحة 1150 كجم أقل من نقطة إعادة الطلب 1500 كجم [E1].\nالعلف الثاني اللي يخلص هو Corn Silage بسببه 96.5 يوم تغطية ووقت التسليم 3 أيام [E2].\nهناك خطر نقصان لأن الكمية المتاحة 2200 كجم أقل من نقطة إعادة الطلب 2500 كجم [E2].\nالعلف الثالث اللي يخلص هو Cattle Dairy Premix بسببه 150 يوم تغطية ووقت التسليم 7 أيام [E3].\nهناك خطر نقصان لأن الكمية المتاحة 90 كجم أقل من نقطة إعادة الطلب 100 كجم [E3].\nالبيانات دي كلها مؤكدة ومنسقة [E1-E3].",
+      "rejected_text": null,
+      "error": null,
+      "evidence_answer": "من سجلات المزرعة (الأرقام كما هي في السجلات):\n• 3 feed(s) running short — Available stock (reservations and quarantine taken off) against the daily demand of the feeding programs, or past use where no program says.\n• How the last 1 numbered mixes performed — Each mix is scored by the feed performance engine against its formula, the intake and the milk of the animals that ate it.\n• Feed cost against the milk — 2.462 USD of feed per litre over the last 7 days.",
+      "evidence_numbers_match_raw_records": null
+    }
+  ],
+  "summary": {
+    "asked": 8,
+    "model_answered": 7,
+    "fallback": 0,
+    "refused_by_rule": 1,
+    "evidence_numbers_correct": [
+      "milk_drop_en",
+      "milk_drop_ar"
+    ],
+    "evidence_numbers_wrong": []
+  }
+}

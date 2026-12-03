@@ -39,6 +39,7 @@ MODEL_MODULES: tuple[str, ...] = (
     "app.domain.silage_models",      # harvest lots, post-harvest transformations, silage batches and observations (Package 8)
     "app.domain.maintenance_models", # asset meters and readings, maintenance plans, work orders, parts, labour (Package 9)
     "app.domain.photo_models",       # animal photos (Package 10)
+    "app.domain.intelligence_models", # Origami Intelligence: questions asked, evidence and answers (ADR-011)
 )
 
 

@@ -9,6 +9,7 @@ import '../features/equipment/equipment_screen.dart';
 import '../features/feed/feed_workspace_screen.dart';
 import '../features/finance/sales_finance_screen.dart';
 import '../features/health/health_intelligence_screen.dart';
+import '../features/intelligence/intelligence_screen.dart';
 import '../features/morning/morning_briefing_screen.dart';
 import '../features/mouneh/mouneh_module_screen.dart';
 import '../features/produce/produce_harvest_screen.dart';
@@ -72,6 +73,11 @@ final List<_Destination> _destinations = [
       accent: FarmColors.olive, modules: [FarmModule.reports, FarmModule.finance]),
   // Package 9: the farm's machines and their preventive maintenance. After
   // Feed & Inventory, so an inventory deep link still lands there.
+  // Origami Intelligence (ADR-011): Ask Origami, and the manager's findings
+  // of the records. After Health, so the AI module's deep links still land
+  // on Health Intelligence's recommendations.
+  _Destination(FarmIcon.chartLine, 'navIntelligence', () => const IntelligenceScreen(),
+      accent: FarmColors.lilac, modules: [FarmModule.aiIntelligence]),
   _Destination(FarmIcon.tractor, 'navEquipment', () => const EquipmentScreen(),
       accent: FarmColors.clay, modules: [FarmModule.inventory, FarmModule.feedNutrition]),
   _Destination(FarmIcon.task, 'navTasks', () => const TasksScreen(), accent: FarmColors.cedar, modules: [FarmModule.tasks]),
