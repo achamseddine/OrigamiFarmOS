@@ -23,11 +23,11 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
-| Personnel (attendance, payroll) | 🔴 → 🟡 (W9) | Attendance per day, pay rates, labour hours and cost against booked work, uncovered-duty alerts; no payroll run or payslips. |
+| Personnel (attendance, payroll) | 🔴 → 🟡 (W9, W10) | Attendance per day, pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
 
 ## Prioritized backlog
 
-Next after W9: labour cost per animal group and crop cycle from attendance, or the per-workflow follow-ups below.
+Next after W10: labour per head and per litre trend on the Employees page with a worker's own time screen, or the per-workflow follow-ups below.
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -37,7 +37,8 @@ Next after W9: labour cost per animal group and crop cycle from attendance, or t
 5. **W5 Lab and quality.** Done. Tank tests from the Milk page done (v0.8.23 branch). Follow-up: water samples in the app; a positive residue holding the cow's milk automatically after a vet decision rule.
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
-8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: a monthly payroll run posted once to expenses; clock-in by the worker's own tablet.
+8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: clock-in by the worker's own tablet.
+9. **W10 Labour cost attribution.** Done (branch `claude/w10-labour-attribution`). A payroll run that posts wages to expenses is built on `claude/w10-payroll` but parked: the owner asked for no automatic payroll posting. Follow-up: a worker's own time screen; labour per litre and per head over time.
 
 ## Completed workflows
 
@@ -162,3 +163,35 @@ Next after W9: labour cost per animal group and crop cycle from attendance, or t
 - **Still incomplete:** labour cost is computed, not posted to expenses (cow profitability still reads labour from expenses,
   so nothing is counted twice); no payroll run, payslips or advances; no worker self clock-in; coverage compares the same
   scope only (a species-wide responsibility does not cover one group).
+
+### W10 — Where the hours went and what each piece of work cost in labour (branch `claude/w10-labour-attribution`)
+- **Farm problem:** wages were one lump; nobody could say what the dairy herd, a greenhouse cycle or a repair cost in labour,
+  hours at work were never set against hours on work, and the cow profitability report took labour only from expenses.
+- **The user can now:** on the Employees page, see each person's day — hours at work (attendance) against hours on work, and
+  the hours on no work — and put time on a group, crop cycle, open work order or activity in three taps (the work, the hours,
+  defaulting to the unallocated hours, save), with an optional task; correct an entry by voiding it with its reason. Work
+  already recorded with hours (crop operations, work order labour, visit rosters) shows as it is and is not entered twice.
+  The month's labour by work: hours and cost per target with its cost centre, "partial" where hours are unpriced, totals
+  allocated and unallocated, cost per centre, and on a tap every line: who, which day, which rate, which record. Offline,
+  an entry waits in the outbox with its client reference (EN/AR, tablet and web).
+- **Origami calculates:** each hour priced at the rate in force that day — hourly × hours; a daily rate or a monthly salary
+  per calendar day spread over the larger of the hours at work and the hours on work; LBP at that day's exchange rate; a
+  recorded labour cost on a crop operation or work order kept as it is. Unpriced hours carry their reason (no rate, no
+  attendance hours, no attendance, no exchange rate), never zero. Cow profitability: work on a cow or group goes to it
+  (a group's cost shared among its members that day), other dairy work to dairy overheads, the rest elsewhere; staff wage
+  expenses are not added on top once attendance exists (no double count with future payroll); contractor labour still counts.
+  Crop margins and work orders add labour priced from rates.
+- **Origami detects:** a person with more hours on work than at work, work on a day without attendance, and a target whose
+  labour cost is at least 1.5× (and $20 above) the period before, with hours, people and the baseline as evidence and an
+  action — in Today's Priorities on farms that record work time.
+- **Rules kept:** an entry is never edited (void with a reason, then record again); one client reference is one entry; the
+  same hours on the same target and day is a retry, different hours there is a conflict; time already on a crop operation
+  or work order that day is refused (no double allocation); hours 0–24; people record their own time, others' need the
+  Employees create right; money only with Employees approve or Finance. No expense, payroll or cash is created.
+- **Tested:** `tests/test_labour_attribution.py` (4: the 8 h scenario at $40/day — dairy $15, greenhouse $10, work order $5,
+  2 h and $10 unallocated, cost centres, profitability and crop margin; retries, duplicates, corrections, overallocation;
+  missing rates and permissions; high cost against the previous period); Flutter `work_time_test.dart` (5). Migration
+  `f6c8e0a2b4d6`.
+- **Still incomplete:** no worker self-entry screen of their own (they can post their own time through the API); task choice
+  is a fixed list; a group's labour is shared equally among members, not by need; the high-cost baseline is only the
+  previous equal period.

@@ -263,9 +263,17 @@ def margin(db: Session, cycle: models.CropPlanting) -> dict:
             else:
                 row["cost"] += i.cost
                 inputs_cost += i.cost
-    labour_hours = sum(op.labour_hours or 0 for op in ops)
-    labour_cost = sum(op.labour_cost or 0 for op in ops)
-    unpriced_labour = sum(1 for op in ops if (op.labour_hours or 0) > 0 and op.labour_cost is None)
+    # W10: an operation's hours without a cost written on it, and work time put
+    # against the cycle, are priced at the person's rate that day.
+    from app.services import labour_attribution_service as la  # local: it reads crop records
+
+    attributed = la.target_labour(db, cycle.farm_id, "crop_cycle", cycle.id)
+    priced_ops = {a.source_id for a in attributed["lines"] if a.source_type == "crop_operation" and a.cost is not None}
+    entries = [a for a in attributed["lines"] if a.source_type == "work_time"]
+    labour_hours = sum(op.labour_hours or 0 for op in ops) + sum(a.hours for a in entries)
+    labour_cost = sum(op.labour_cost or 0 for op in ops) + attributed["computed_cost"]
+    unpriced_labour = sum(1 for op in ops if (op.labour_hours or 0) > 0 and op.labour_cost is None and op.id not in priced_ops) + \
+        sum(1 for a in entries if a.cost is None)
     irrigation = list(db.scalars(select(cm.IrrigationEvent).where(cm.IrrigationEvent.crop_planting_id == cycle.id)))
     water_m3 = sum((e.water_quantity or 0) / (1000 if e.unit == "L" else 1) for e in irrigation)
     energy_cost = sum(e.energy_cost or 0 for e in irrigation)
@@ -318,6 +326,8 @@ def margin(db: Session, cycle: models.CropPlanting) -> dict:
                   "other_expenses": round(other_cost, 2), "total_known": round(costs, 2)},
         "inputs": [{**r, "quantity": round(r["quantity"], 3), "cost": round(r["cost"], 2)} for r in by_item.values()],
         "labour_hours": round(labour_hours, 2), "water_m3": round(water_m3, 3),
+        "labour_attribution": {"priced_at_rates": attributed["computed_cost"], "work_time_hours": round(sum(a.hours for a in entries), 2),
+                               "unpriced_hours": attributed["unpriced_hours"]},
         "margin": round(revenue - costs, 2),
         "cost_per_unit_harvested": round(costs / harvested, 4) if harvested > EPS else None,
         "unknown": unknown, "unpriced_inputs": unpriced_inputs,

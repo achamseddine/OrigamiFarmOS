@@ -1,5 +1,26 @@
 # Releases
 
+## v0.8.25 (2026-12-03) — Where the hours went and what each piece of work cost
+
+- **Work time on the Employees page.**
+  - Each person's day: hours at work against hours on work, and the hours on no work.
+  - Time put on a group, a crop cycle, an open work order or an activity in three taps: the work, the hours (the unallocated
+    hours by default), save. A task is optional.
+  - Work already recorded with hours (crop operations, work order labour, visit rosters) shows as it is; it is not entered twice.
+  - A wrong entry is corrected by voiding it with its reason, then recording it again. Offline, an entry waits in the outbox
+    and is sent once.
+- **Labour by work, last 30 days.**
+  - Hours and cost per group, crop cycle, work order and activity, with its cost centre (dairy, crops, maintenance…).
+  - Priced at the rate in force that day: by the hour, or a day's pay (daily rate or monthly salary) over that day's hours.
+  - Unpriced hours carry their reason (no rate, no attendance hours, no exchange rate) and make the figure "partial".
+  - A tap shows every line: who, which day, which rate, which record.
+- **Cow profitability and crop margins** now include labour priced from rates: work on a cow or group goes to it, other dairy
+  work to dairy overheads. Staff wage expenses are not added on top once attendance is recorded; contractor labour still counts.
+- **Today's Priorities:** more hours on work than at work, work on a day without attendance, and a labour cost at least 1.5×
+  the period before, with the evidence.
+- **No payroll or expense is posted, and no cash moves.**
+- **The server needs migration `f6c8e0a2b4d6`** (a new table; nothing existing changes). Pre-release: not production-ready.
+
 ## v0.8.24 (2026-12-03) — Who is at work, who is covering, what the labour costs
 
 - **Attendance on the Employees page.**

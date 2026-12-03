@@ -106,14 +106,15 @@ jobs:
       - name: Publish versioned APK prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tablet-v0.8.24-build-${{ github.run_number }}
+          tag_name: tablet-v0.8.25-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: "Origami FarmOS v0.8.24 — tablet APK 0.8.${{ github.run_number }}"
+          name: "Origami FarmOS v0.8.25 — tablet APK 0.8.${{ github.run_number }}"
           body: |
             **Build 0.8.${{ github.run_number }}** — commit ${{ github.sha }} on branch `${{ github.ref_name }}`.
             Release notes: [product/RELEASES.md at this commit](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/product/RELEASES.md).
 
             **Pre-release / on-farm test APK.** What is new since the last tablet build:
+            - **v0.8.25:** Labour cost attribution — each person's hours at work against hours on work on the Employees page; time put on a group, crop cycle, work order or activity in three taps; labour priced at the rate of the day per group, crop cycle, work order and cost centre, traced to person, rate and record; in cow profitability and crop margins; overallocated hours and unusually high labour cost in Today's Priorities. No payroll or expense is posted. **The server needs migration `f6c8e0a2b4d6`.** Pre-release: not production-ready.
             - **v0.8.24:** Attendance per day on the Employees page; an absence that leaves a duty uncovered, and attendance not recorded by 10:00, in Today's Priorities; pay rates from a date; the last 30 days of labour (hours worked against work booked, and its cost). **The server needs migration `e2a4c6e8f0b1`.** Pre-release: not production-ready.
             - **v0.8.23:** A crop cycle compared with the crop's other cycles, and why it fell short; documents (photographed pages and PDFs) on animals, health cases and expenses; the tank's lab test from the Milk page. **The server needs migration `d8f0a2c4e6b7`.** Pre-release: not production-ready.
             - **v0.8.22:** **The farm's operating intelligence** — Today's Priorities carries approvals, held milk, births, dry-offs, pregnancy checks, overdue services, stale cases, milk drops and lab results over their limits, and each alert can be marked done, snoozed or dismissed with its outcome tracked; least-cost drafts checked against today's stock; a shortage becomes a draft purchase order at the best quote in one tap; "why did her milk drop?" with evidence and confidence on the cow's page; milk tests from the lab. **The server needs migrations `b4d6f8a0c2e3` and `c6e8a0b2d4f5`.** Pre-release: not production-ready.

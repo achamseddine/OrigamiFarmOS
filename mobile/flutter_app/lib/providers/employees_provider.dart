@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
+import '../data/local/local_store.dart' show newUuid;
 import '../domain/entities/responsibility.dart';
 import '../domain/entities/employee.dart';
 import '../domain/entities/notification.dart';
@@ -213,6 +214,73 @@ class EmployeesProvider extends ChangeNotifier {
             'currency': currency,
             'valid_from': isoDay(from),
           }));
+
+  // ------------------------------------------------ labour attribution (W10)
+  /// The day's work: per person, hours at work against hours on work.
+  List<WorkDayRow> workDay = [];
+  WorkTargets workTargets = WorkTargets.empty;
+  LabourAttribution attribution = LabourAttribution.empty;
+
+  Future<void> loadWorkTime(DateTime day) async {
+    try {
+      final json = await _api.get('/work-time/day', query: {'day': isoDay(day)});
+      workDay = json is Map
+          ? [for (final p in (json['people'] as List? ?? const [])) WorkDayRow.fromJson((p as Map).cast<String, dynamic>())]
+          : [];
+      if (workTargets.groups.isEmpty && workTargets.activities.isEmpty) {
+        workTargets = WorkTargets.fromJson(await _api.get('/work-time/targets'));
+      }
+    } on ApiException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  /// Hours on a piece of work, for the day shown. A client reference goes
+  /// with it, so a resend from the outbox is the same entry on the server.
+  Future<WriteResult> recordWorkTime(String userId, WorkTarget target, double hours, {String? task}) async {
+    final day = attendanceDay.isEmpty ? isoDay(DateTime.now()) : attendanceDay;
+    final ref = newUuid();
+    final result = await _api.write(() => _api.post('/work-time', body: {
+          'user_id': userId,
+          'work_date': day,
+          'hours': hours,
+          'target_type': target.type,
+          'target_id': target.id,
+          if (task != null) 'task': task,
+          'client_ref': ref,
+        }));
+    if (result.success) {
+      final id = '${(result.data is Map ? (result.data as Map)['id'] : null) ?? ref}';
+      final item = WorkItem(sourceType: 'work_time', sourceId: id, hours: hours, targetType: target.type, targetId: target.id,
+          targetLabel: target.label, task: task, pending: result.queued);
+      workDay = [for (final r in workDay) r.userId == userId ? r.withWork(item) : r];
+      notifyListeners();
+    }
+    return result;
+  }
+
+  /// A correction: the entry voided with its reason (then recorded again).
+  Future<WriteResult> voidWorkTime(String userId, WorkItem item, String reason) async {
+    final result = await _api.write(() => _api.post('/work-time/${item.sourceId}/void', body: {'reason': reason.trim()}));
+    if (result.success) {
+      workDay = [for (final r in workDay) r.userId == userId ? r.withoutWork(item.sourceId) : r];
+      notifyListeners();
+    }
+    return result;
+  }
+
+  Future<void> loadAttribution({DateTime? start, DateTime? end}) async {
+    try {
+      attribution = LabourAttribution.fromJson(await _api.get('/labour/attribution', query: {
+        if (start != null) 'start': isoDay(start),
+        if (end != null) 'end': isoDay(end),
+      }));
+    } on ApiException {
+      attribution = LabourAttribution.empty;
+    }
+    notifyListeners();
+  }
 
   Future<void> loadAudit({String? entityType, String? entityId, String? module, String? userId}) async {
     try {

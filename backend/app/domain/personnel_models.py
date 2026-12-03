@@ -8,6 +8,9 @@ hour of their work costs.
   the hours, or the times in and out) or away (absent, on leave, sick). A
   wrong record is voided with a reason and a new one recorded; only one
   active record per person and day.
+* `work_time_entries` (W10) — time spent on a piece of work no other record
+  holds (the dairy herd, a crop cycle, a work order, an activity), so the
+  labour cost lands where the work was done.
 """
 from __future__ import annotations
 
@@ -72,6 +75,48 @@ class Attendance(Base):
     # Hours worked; null for a day present without hours (shown as unknown).
     hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    state: Mapped[str] = mapped_column(String(10), default="active")
+    void_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    voided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(36))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class WorkTimeEntry(Base):
+    """Time a person spent on a piece of work no other record holds (vision
+    gap W10): 3 hours on the dairy herd, 2 on a greenhouse cycle, 1 on the
+    tractor's work order. Crop operations, maintenance labour and visit rosters
+    already carry their own hours and are read as they are — never copied
+    here. Corrected by a void (with its reason) and a new entry, never edited."""
+
+    __tablename__ = "work_time_entries"
+    __table_args__ = (
+        CheckConstraint("hours > 0 AND hours <= 24", name="ck_work_time_entries_hours"),
+        CheckConstraint("target_type IN ('animal', 'group', 'crop_cycle', 'work_order', 'activity')", name="ck_work_time_entries_target"),
+        CheckConstraint("state IN ('active', 'voided')", name="ck_work_time_entries_state"),
+        Index("ix_work_time_entries_farm_day", "farm_id", "work_date"),
+        Index("ix_work_time_entries_user_day", "user_id", "work_date"),
+        # A tablet's retry of the same entry is the same entry.
+        Index("uq_work_time_entries_client_ref", "farm_id", "client_ref", unique=True,
+              sqlite_where=text("client_ref IS NOT NULL"), postgresql_where=text("client_ref IS NOT NULL")),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
+    # The farm's calendar day the work was done.
+    work_date: Mapped[date] = mapped_column(Date)
+    hours: Mapped[float] = mapped_column(Float)
+    # animal | group | crop_cycle | work_order | activity
+    target_type: Mapped[str] = mapped_column(String(20))
+    # The animal / group / crop cycle / work order id, or the activity code.
+    target_id: Mapped[str] = mapped_column(String(36))
+    # milking | feeding | cleaning | health_care | crop_care | harvest | repair | transport | other
+    task: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Generated on the tablet: a resend of the same entry is recognised.
+    client_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     state: Mapped[str] = mapped_column(String(10), default="active")
     void_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     voided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
