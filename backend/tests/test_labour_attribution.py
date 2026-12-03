@@ -199,3 +199,50 @@ def test_labour_well_above_the_week_before(client, db_session):
                      params={"start": (t - timedelta(days=7)).isoformat(), "end": (t - timedelta(days=1)).isoformat()}).json()
     high = next(f for f in rep["flags"] if f["kind"] == "high_cost")
     assert high["evidence"]["cost"] == 60.0 and high["evidence"]["baseline_cost"] == 10.0 and "More hours" in high["action"]
+
+
+def test_my_work_suggestions_and_dairy_labour_per_litre(client, db_session):
+    """W11: a worker's own day suggests the work they are responsible for, and
+    they put their own time on it; dairy labour per litre milked, against the
+    period before, partial while a dairy hour is unpriced."""
+    db, _ = db_session
+    h, cycle, wo = _setup(client, db)
+    farm_id = cycle.farm_id
+    for r in db.scalars(select(models.WorkResponsibility).where(models.WorkResponsibility.user_id == KARIM)):
+        r.status = "ended"
+    db.add_all([
+        models.WorkResponsibility(farm_id=farm_id, user_id=KARIM, scope_type="group", scope_id=HERD, duties=["milking", "feeding", "observation"]),
+        models.WorkResponsibility(farm_id=farm_id, user_id=KARIM, scope_type="field", scope_id=cycle.field_id, duties=["crop_care"]),
+        models.WorkResponsibility(farm_id=farm_id, user_id=KARIM, scope_type="species", scope_id="layer_hen", duties=["egg_collection"]),
+    ])
+    db.commit()
+    k = auth_headers(client, KARIM_EMAIL)
+    mine = client.get(f"{API}/me/work-time", headers=k).json()
+    got = {(s["target_type"], s["target_id"]): s for s in mine["suggested"]}
+    assert got[("group", HERD)]["tasks"] == ["milking", "feeding"]  # observation is not a task
+    assert got[("crop_cycle", cycle.id)]["tasks"] == ["crop_care"] and got[("crop_cycle", cycle.id)]["label"]
+    assert ("activity", "poultry") in got
+    assert [p["user_id"] for p in mine["people"]] == [KARIM]
+
+    # Karim puts his own time on the herd; 8 h at work at $40 a day.
+    day = _today() - timedelta(days=1)
+    assert client.post(f"{API}/attendance", headers=h, json={"user_id": KARIM, "work_date": day.isoformat(), "status": "present", "hours": 8}).status_code == 201
+    r = _work(client, k, work_date=day.isoformat(), hours=4, target_type="group", target_id=HERD, task="milking", client_ref="mine-1")
+    assert r.status_code == 201 and r.json()["user_id"] == KARIM
+    # 200 L milked that day on the farm's own clock.
+    members = [m.animal_id for m in db.scalars(select(lm.AnimalGroupMembership).where(lm.AnimalGroupMembership.animal_group_id == HERD))]
+    noon = datetime.combine(day, datetime.min.time(), tzinfo=TZ).replace(hour=12)
+    db.query(models.MilkRecord).filter(models.MilkRecord.recorded_at >= noon - timedelta(hours=12),
+                                       models.MilkRecord.recorded_at < noon + timedelta(hours=12)).delete()
+    db.add_all([models.MilkRecord(animal_id=a, session="AM", liters=200 / len(members), destination="tank", recorded_at=noon) for a in members])
+    db.commit()
+    rep = client.get(f"{API}/labour/attribution", headers=h, params={"start": day.isoformat(), "end": day.isoformat()}).json()
+    pl = rep["dairy_per_litre"]
+    assert pl["cost"] == 20.0 and abs(pl["litres"] - 200) < 0.5 and pl["per_litre"] == 0.1 and pl["complete"] is True
+    assert pl["baseline_per_litre"] is None  # no dairy work the day before
+
+    # Without the Employees approval or Finance right, no money and no per-litre.
+    bare = client.get(f"{API}/labour/attribution", headers=k, params={"start": day.isoformat(), "end": day.isoformat()})
+    assert bare.status_code in (200, 403)
+    if bare.status_code == 200:
+        assert "dairy_per_litre" not in bare.json()

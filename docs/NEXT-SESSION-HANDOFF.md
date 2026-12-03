@@ -7,6 +7,7 @@
 - **In progress:** W10 Labour cost attribution on `claude/w10-labour-attribution` (migration `f6c8e0a2b4d6`): work time
   entries, pricing at the rate of the day, labour per target and cost centre, cow profitability and crop margin, signals,
   Employees page cards. Its PR goes to the main tablet branch; then release v0.8.25.
+- **Next, stacked on W10:** W11 My work today on My Day and dairy labour per litre, on `claude/w11-my-work` (no migration).
 - **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
   automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.

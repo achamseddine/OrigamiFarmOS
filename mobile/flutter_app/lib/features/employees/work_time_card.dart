@@ -86,116 +86,155 @@ class _WorkTimeCardState extends State<WorkTimeCard> {
           ),
         ]),
         Text(summary, style: FarmTypography.textTheme.bodySmall),
-        for (final w in r.work)
-          Row(children: [
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '${_h(w.hours)} h · ${w.targetType == 'activity' ? context.t('wtActivity_${w.targetId}') : w.targetLabel}${w.task != null && w.isEntry ? ' · ${context.t('wtTask_${w.task}')}' : ''}'
-                '${w.isEntry ? '' : ' · ${context.t('wtSource_${w.sourceType}')}'}${w.pending ? ' · ${context.t('attWaiting')}' : ''}',
-                style: FarmTypography.textTheme.bodySmall?.copyWith(color: FarmColors.ink),
-              ),
-            ),
-            if (w.isEntry && !w.pending)
-              IconButton(
-                key: ValueKey('work-time-void-${w.sourceId}'),
-                tooltip: context.t('wtCorrect'),
-                icon: const Icon(Icons.undo, size: 18),
-                onPressed: () => _void(context, p, r, w),
-              ),
-          ]),
+        for (final w in r.work) workLine(context, w, onCorrect: () => _void(context, p, r, w)),
       ]),
     );
   }
 
   Future<void> _add(BuildContext context, EmployeesProvider p, WorkDayRow r) async {
-    final t = p.workTargets;
-    final options = [...t.groups, ...t.cropCycles, ...t.workOrders, ...t.activities];
-    WorkTarget? target;
-    double? hours = r.hoursUnallocated > 0 ? r.hoursUnallocated : null;
-    String? task;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setLocal) => AlertDialog(
-          title: Text(d.t('wtAddTitle').replaceAll('{name}', r.name)),
-          content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(d.t('wtWhat'), style: FarmTypography.textTheme.titleSmall),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final o in options)
-                    ChoiceChip(
-                      key: ValueKey('wt-target-${o.type}-${o.id}'),
-                      label: Text(o.type == 'activity' ? d.t('wtActivity_${o.id}') : o.label),
-                      avatar: Icon(_icon(o.type), size: 16),
-                      selected: target == o,
-                      onSelected: (_) => setLocal(() => target = o),
-                    ),
-                ]),
-                const SizedBox(height: 10),
-                Text(d.t('wtHours'), style: FarmTypography.textTheme.titleSmall),
-                Wrap(spacing: 6, children: [
-                  for (final h in const [0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0])
-                    ChoiceChip(key: ValueKey('wt-hours-${_h(h)}'), label: Text('${_h(h)} h'), selected: hours == h, onSelected: (_) => setLocal(() => hours = h)),
-                  if (hours != null && !const [0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0].contains(hours))
-                    ChoiceChip(label: Text('${_h(hours!)} h'), selected: true, onSelected: (_) {}),
-                ]),
-                const SizedBox(height: 10),
-                Text(d.t('wtTaskOptional'), style: FarmTypography.textTheme.titleSmall),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final k in t.tasks)
-                    ChoiceChip(
-                      key: ValueKey('wt-task-$k'),
-                      label: Text(d.t('wtTask_$k')),
-                      selected: task == k,
-                      onSelected: (on) => setLocal(() => task = on ? k : null),
-                    ),
-                ]),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(d.t('cancel'))),
-            FilledButton(
-              key: const ValueKey('wt-save'),
-              onPressed: target != null && hours != null ? () => Navigator.of(d).pop(true) : null,
-              child: Text(d.t('save')),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || target == null || hours == null) return;
-    _say(await p.recordWorkTime(r.userId, target!, hours!, task: task));
+    final picked = await pickWork(context,
+        title: context.t('wtAddTitle').replaceAll('{name}', r.name), targets: p.workTargets, defaultHours: r.hoursUnallocated);
+    if (picked == null) return;
+    _say(await p.recordWorkTime(r.userId, picked.target, picked.hours, task: picked.task));
   }
 
   Future<void> _void(BuildContext context, EmployeesProvider p, WorkDayRow r, WorkItem w) async {
-    final text = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(d.t('wtCorrectTitle')),
-        content: TextField(key: const ValueKey('wt-void-reason'), controller: text, maxLength: 300, autofocus: true,
-            decoration: InputDecoration(labelText: d.t('wtReason'))),
+    final reason = await askCorrection(context);
+    if (reason == null) return;
+    _say(await p.voidWorkTime(r.userId, w, reason));
+  }
+}
+
+const _hourChips = [0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0];
+
+IconData workIcon(String type) => switch (type) {
+      'group' => Icons.pets,
+      'animal' => Icons.pets,
+      'crop_cycle' => Icons.grass,
+      'work_order' => Icons.build,
+      _ => Icons.work_outline,
+    };
+
+String workLabel(BuildContext context, WorkTarget t) => t.type == 'activity' ? context.t('wtActivity_${t.id}') : t.label;
+
+/// The work, the hours, an optional task — three taps (W10, W11). [first]
+/// targets (a person's own responsibilities) come first; [preselect] opens
+/// with one chosen and its first duty as the task; the hours default to
+/// what is still on no work.
+Future<({WorkTarget target, double hours, String? task})?> pickWork(BuildContext context,
+    {required String title, required WorkTargets targets, required double defaultHours, List<WorkTarget> first = const [],
+    WorkTarget? preselect}) async {
+  final options = [...first];
+  for (final o in [...targets.groups, ...targets.cropCycles, ...targets.workOrders, ...targets.activities]) {
+    if (!options.any((x) => x.same(o))) options.add(o);
+  }
+  WorkTarget? target = preselect == null ? null : options.firstWhere((o) => o.same(preselect), orElse: () => preselect);
+  if (target != null && !options.contains(target)) options.insert(0, target);
+  double? hours = defaultHours > 0 ? defaultHours : null;
+  String? task = preselect != null && preselect.tasks.isNotEmpty ? preselect.tasks.first : null;
+  final tasks = [...targets.tasks];
+  for (final t in [for (final o in first) ...o.tasks]) {
+    if (!tasks.contains(t)) tasks.add(t);
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setLocal) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(d.t('wtWhat'), style: FarmTypography.textTheme.titleSmall),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final o in options)
+                  ChoiceChip(
+                    key: ValueKey('wt-target-${o.type}-${o.id}'),
+                    label: Text(workLabel(d, o)),
+                    avatar: Icon(workIcon(o.type), size: 16),
+                    selected: target == o,
+                    onSelected: (_) => setLocal(() {
+                      target = o;
+                      if (task == null && o.tasks.isNotEmpty) task = o.tasks.first;
+                    }),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              Text(d.t('wtHours'), style: FarmTypography.textTheme.titleSmall),
+              Wrap(spacing: 6, children: [
+                for (final h in _hourChips)
+                  ChoiceChip(key: ValueKey('wt-hours-${_h(h)}'), label: Text('${_h(h)} h'), selected: hours == h, onSelected: (_) => setLocal(() => hours = h)),
+                if (hours != null && !_hourChips.contains(hours))
+                  ChoiceChip(label: Text('${_h(hours!)} h'), selected: true, onSelected: (_) {}),
+              ]),
+              const SizedBox(height: 10),
+              Text(d.t('wtTaskOptional'), style: FarmTypography.textTheme.titleSmall),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final k in tasks)
+                  ChoiceChip(
+                    key: ValueKey('wt-task-$k'),
+                    label: Text(d.t('wtTask_$k')),
+                    selected: task == k,
+                    onSelected: (on) => setLocal(() => task = on ? k : null),
+                  ),
+              ]),
+            ]),
+          ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(d.t('cancel'))),
-          FilledButton(key: const ValueKey('wt-void-save'), onPressed: () => Navigator.of(d).pop(true), child: Text(d.t('save'))),
+          FilledButton(
+            key: const ValueKey('wt-save'),
+            onPressed: target != null && hours != null ? () => Navigator.of(d).pop(true) : null,
+            child: Text(d.t('save')),
+          ),
         ],
       ),
-    );
-    if (ok != true || text.text.trim().isEmpty) return;
-    _say(await p.voidWorkTime(r.userId, w, text.text));
-  }
-
-  static IconData _icon(String type) => switch (type) {
-        'group' => Icons.pets,
-        'crop_cycle' => Icons.grass,
-        'work_order' => Icons.build,
-        _ => Icons.work_outline,
-      };
+    ),
+  );
+  if (ok != true || target == null || hours == null) return null;
+  return (target: target!, hours: hours!, task: task);
 }
+
+/// A correction's reason; null when cancelled or left empty.
+Future<String?> askCorrection(BuildContext context) async {
+  final text = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text(d.t('wtCorrectTitle')),
+      content: TextField(key: const ValueKey('wt-void-reason'), controller: text, maxLength: 300, autofocus: true,
+          decoration: InputDecoration(labelText: d.t('wtReason'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(d.t('cancel'))),
+        FilledButton(key: const ValueKey('wt-void-save'), onPressed: () => Navigator.of(d).pop(true), child: Text(d.t('save'))),
+      ],
+    ),
+  );
+  final reason = text.text.trim();
+  return ok == true && reason.isNotEmpty ? reason : null;
+}
+
+/// One line of work: hours, what on, the task, where it came from.
+Widget workLine(BuildContext context, WorkItem w, {VoidCallback? onCorrect}) => Row(children: [
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          '${_h(w.hours)} h · ${w.targetType == 'activity' ? context.t('wtActivity_${w.targetId}') : w.targetLabel}'
+          '${w.task != null && w.isEntry ? ' · ${context.t('wtTask_${w.task}')}' : ''}'
+          '${w.isEntry ? '' : ' · ${context.t('wtSource_${w.sourceType}')}'}${w.pending ? ' · ${context.t('attWaiting')}' : ''}',
+          style: FarmTypography.textTheme.bodySmall?.copyWith(color: FarmColors.ink),
+        ),
+      ),
+      if (w.isEntry && !w.pending && onCorrect != null)
+        IconButton(
+          key: ValueKey('work-time-void-${w.sourceId}'),
+          tooltip: context.t('wtCorrect'),
+          icon: const Icon(Icons.undo, size: 18),
+          onPressed: onCorrect,
+        ),
+    ]);
+
 
 /// The month's labour by the work it was spent on (W10): hours and cost per
 /// group, crop cycle, work order and activity, what is unallocated or
@@ -274,6 +313,23 @@ class _LabourCostCardState extends State<LabourCostCard> {
         if (a.costCentres.isNotEmpty)
           Text(a.costCentres.entries.map((e) => '${context.t('wcCentre_${e.key}')} ${_usd(e.value)}').join(' · '),
               style: FarmTypography.textTheme.bodySmall),
+        if (a.dairyPerLitre?.perLitre != null)
+          Padding(
+            key: const ValueKey('lc-per-litre'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              [
+                context
+                    .t('wcPerLitre')
+                    .replaceAll('{v}', a.dairyPerLitre!.perLitre!.toStringAsFixed(3))
+                    .replaceAll('{l}', a.dairyPerLitre!.litres.toStringAsFixed(0)),
+                if (a.dairyPerLitre!.baselinePerLitre != null)
+                  context.t('wcPerLitreBefore').replaceAll('{v}', a.dairyPerLitre!.baselinePerLitre!.toStringAsFixed(3)),
+                if (!a.dairyPerLitre!.complete) context.t('wcPartial'),
+              ].join(' · '),
+              style: FarmTypography.textTheme.bodySmall,
+            ),
+          ),
         for (final (i, f) in a.flags.indexed)
           Padding(
             key: ValueKey('lc-flag-$i'),

@@ -159,7 +159,8 @@ def work_time_day(day: date | None = None, db: Session = Depends(get_db), user: 
 @router.get("/me/work-time")
 def my_work_time(day: date | None = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)) -> dict:
     day = day or farm_time.today(db, user.farm_id)
-    return {"date": day.isoformat(), "people": la.day_sheet(db, user.farm_id, day, user_id=user.id)}
+    return {"date": day.isoformat(), "people": la.day_sheet(db, user.farm_id, day, user_id=user.id),
+            "suggested": la.suggestions(db, user.farm_id, user.id)}
 
 
 @router.post("/work-time", status_code=status.HTTP_201_CREATED)

@@ -236,10 +236,33 @@ class EmployeesProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// My Day (W11): the signed-in person's own day and the work they look after.
+  WorkDayRow? myWork;
+  String myWorkDay = '';
+  List<WorkTarget> mySuggested = [];
+
+  Future<void> loadMyWork() async {
+    try {
+      final json = await _api.get('/me/work-time');
+      if (json is Map) {
+        myWorkDay = '${json['date'] ?? isoDay(DateTime.now())}';
+        final people = json['people'] as List? ?? const [];
+        myWork = people.isEmpty ? null : WorkDayRow.fromJson((people.first as Map).cast<String, dynamic>());
+        mySuggested = [for (final x in (json['suggested'] as List? ?? const [])) if (x is Map) WorkTarget.suggested(x)];
+      }
+      if (workTargets.groups.isEmpty && workTargets.activities.isEmpty) {
+        workTargets = WorkTargets.fromJson(await _api.get('/work-time/targets'));
+      }
+    } on ApiException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
   /// Hours on a piece of work, for the day shown. A client reference goes
   /// with it, so a resend from the outbox is the same entry on the server.
-  Future<WriteResult> recordWorkTime(String userId, WorkTarget target, double hours, {String? task}) async {
-    final day = attendanceDay.isEmpty ? isoDay(DateTime.now()) : attendanceDay;
+  Future<WriteResult> recordWorkTime(String userId, WorkTarget target, double hours, {String? task, String? day}) async {
+    day ??= attendanceDay.isEmpty ? isoDay(DateTime.now()) : attendanceDay;
     final ref = newUuid();
     final result = await _api.write(() => _api.post('/work-time', body: {
           'user_id': userId,
@@ -254,7 +277,8 @@ class EmployeesProvider extends ChangeNotifier {
       final id = '${(result.data is Map ? (result.data as Map)['id'] : null) ?? ref}';
       final item = WorkItem(sourceType: 'work_time', sourceId: id, hours: hours, targetType: target.type, targetId: target.id,
           targetLabel: target.label, task: task, pending: result.queued);
-      workDay = [for (final r in workDay) r.userId == userId ? r.withWork(item) : r];
+      if (day == attendanceDay || attendanceDay.isEmpty) workDay = [for (final r in workDay) r.userId == userId ? r.withWork(item) : r];
+      if (myWork?.userId == userId && day == myWorkDay) myWork = myWork!.withWork(item);
       notifyListeners();
     }
     return result;
@@ -265,6 +289,7 @@ class EmployeesProvider extends ChangeNotifier {
     final result = await _api.write(() => _api.post('/work-time/${item.sourceId}/void', body: {'reason': reason.trim()}));
     if (result.success) {
       workDay = [for (final r in workDay) r.userId == userId ? r.withoutWork(item.sourceId) : r];
+      if (myWork?.userId == userId) myWork = myWork!.withoutWork(item.sourceId);
       notifyListeners();
     }
     return result;

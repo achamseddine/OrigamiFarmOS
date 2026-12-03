@@ -29,6 +29,7 @@ import '../priorities/priorities_screen.dart';
 import '../priorities/priority_card.dart';
 import '../../core/widgets/hero_band.dart';
 import 'my_duties_card.dart';
+import 'my_work_card.dart';
 import 'today_routine_card.dart';
 
 /// Screen 2 — Morning Briefing Dashboard. The default route after login
@@ -216,6 +217,8 @@ class _MorningBriefingScreenState extends State<MorningBriefingScreen> {
           const SizedBox(height: FarmSpacing.lg),
           // The animals and duties this person is responsible for.
           const MyDutiesCard(),
+          // My own hours today, put on the work they were spent on (W11).
+          const MyWorkCard(),
           // The day's husbandry routine, ticked off from today's records.
           const TodayRoutineCard(),
           const SizedBox(height: FarmSpacing.md),

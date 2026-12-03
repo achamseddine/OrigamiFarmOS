@@ -27,7 +27,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 
 ## Prioritized backlog
 
-Next after W10: labour per head and per litre trend on the Employees page with a worker's own time screen, or the per-workflow follow-ups below.
+Next after W11: the per-workflow follow-ups below (water samples in the app, documents on purchase orders, a worker's own clock-in).
 
 
 1. **W1 Command center: missing sources and handling with outcome.** Done (this branch).
@@ -38,7 +38,8 @@ Next after W10: labour per head and per litre trend on the Employees page with a
 6. **W6 Crop cycle comparison and underperformance explanation.** Done (branch `claude/w6-crop-comparison`).
 7. **W7 Documents and attachments.** Done on animals, health cases and expenses (branch `claude/w6-crop-comparison`). Follow-up: purchase orders and suppliers; open PDFs in the app.
 8. **W9 Personnel: attendance, pay rates, labour cost.** Done (branch `claude/w9-personnel`). Follow-up: clock-in by the worker's own tablet.
-9. **W10 Labour cost attribution.** Done (branch `claude/w10-labour-attribution`). A payroll run that posts wages to expenses is built on `claude/w10-payroll` but parked: the owner asked for no automatic payroll posting. Follow-up: a worker's own time screen; labour per litre and per head over time.
+9. **W10 Labour cost attribution.** Done (branch `claude/w10-labour-attribution`). A payroll run that posts wages to expenses is built on `claude/w10-payroll` but parked: the owner asked for no automatic payroll posting. Follow-up: labour per head over time.
+10. **W11 My work today and dairy labour per litre.** Done (branch `claude/w11-my-work`, stacked on W10).
 
 ## Completed workflows
 
@@ -192,6 +193,27 @@ Next after W10: labour per head and per litre trend on the Employees page with a
   2 h and $10 unallocated, cost centres, profitability and crop margin; retries, duplicates, corrections, overallocation;
   missing rates and permissions; high cost against the previous period); Flutter `work_time_test.dart` (5). Migration
   `f6c8e0a2b4d6`.
-- **Still incomplete:** no worker self-entry screen of their own (they can post their own time through the API); task choice
+- **Still incomplete:** task choice
   is a fixed list; a group's labour is shared equally among members, not by need; the high-cost baseline is only the
   previous equal period.
+
+### W11 — My work today, and dairy labour per litre (branch `claude/w11-my-work`, stacked on W10)
+- **Farm problem:** only a manager could put hours on work (W10), long after the day, from memory; and dairy labour had no
+  unit to compare months by.
+- **The user can now:** on My Day, a worker sees their own hours today — at work against on work, and what is left — and
+  the work they look after as chips (their groups and animals, their species as its activity, their fields' active crop
+  cycles). One tap on a chip opens with that work chosen, their duty there as the task (milking, feeding, crop care) and the
+  hours left; choosing the hours and saving is two more. "Other work" lists their own work first, then the farm's. Their own
+  entry is corrected with its reason. The day sent is the farm's day from the server. Offline, an entry waits in the outbox
+  with its client reference (EN/AR, tablet and web). The labour cost card shows dairy labour per litre milked.
+- **Origami calculates:** dairy labour (priced hours on dairy cows and groups and the dairy activity) per litre milked on
+  the same farm days, against the equal period before (only when that period was complete); "partial" while a dairy hour is
+  unpriced; nothing without dairy work or milk. Money only with Employees approve or Finance.
+- **Rules kept:** a person records only their own time without the Employees create right (W10's server check); duties
+  that are not tasks (observation, egg collection) are not offered as tasks; the card is hidden for someone not at work with
+  no work and nothing to look after.
+- **Tested:** `tests/test_labour_attribution.py::test_my_work_suggestions_and_dairy_labour_per_litre` (suggestions from
+  group, field and species responsibilities; own entry; $20 of dairy labour over 200 L = 0.10 per litre; no money without the
+  right); Flutter `my_work_test.dart` (4) and the layout sweep.
+- **Still incomplete:** no clock-in by the worker (attendance is still the manager's); per litre uses every litre milked,
+  not saleable litres; no per-head figure yet.

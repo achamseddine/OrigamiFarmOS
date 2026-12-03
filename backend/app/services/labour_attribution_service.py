@@ -40,7 +40,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain import crop_models as cpm
@@ -387,7 +387,37 @@ def report(db: Session, farm_id: str, start: date, end: date, *, with_money: boo
             if a.cost is not None:
                 by_centre[cost_centre(db, a.target_type, a.target_id)] += a.cost
         out["cost_centres"] = {k: round(v, 2) for k, v in sorted(by_centre.items())}
+        per_litre = dairy_per_litre(db, farm_id, allocs, start, end)
+        if per_litre:
+            before = dairy_per_litre(db, farm_id, b_allocs, b_start, b_end)
+            per_litre["baseline_per_litre"] = before["per_litre"] if before and before["complete"] else None
+            out["dairy_per_litre"] = per_litre
     return out
+
+
+def _litres(db: Session, farm_id: str, start: date, end: date) -> float:
+    """Milk recorded on the farm's days start..end (every litre milked)."""
+    tz = farm_time.farm_tz(db, farm_id)
+    lo, _ = farm_time.day_bounds(tz, start)
+    _, hi = farm_time.day_bounds(tz, end)
+    return float(db.scalar(select(func.sum(models.MilkRecord.liters)).join(models.Animal, models.Animal.id == models.MilkRecord.animal_id)
+                           .where(models.Animal.farm_id == farm_id, models.MilkRecord.recorded_at >= lo,
+                                  models.MilkRecord.recorded_at < hi)) or 0)
+
+
+def dairy_per_litre(db: Session, farm_id: str, allocs: list[Allocation], start: date, end: date) -> dict | None:
+    """Dairy labour (work on dairy cows and groups and the dairy activity,
+    priced) per litre milked in the same days. Partial while any dairy hour
+    is unpriced; none without dairy work or milk."""
+    dairy = [a for a in allocs if cost_centre(db, a.target_type, a.target_id) == "dairy"]
+    if not dairy:
+        return None
+    cost = sum(a.cost or 0 for a in dairy)
+    unpriced = sum(a.hours for a in dairy if a.cost is None)
+    litres = _litres(db, farm_id, start, end)
+    return {"hours": round(sum(a.hours for a in dairy), 2), "cost": round(cost, 2), "unpriced_hours": round(unpriced, 2),
+            "litres": round(litres, 1), "per_litre": round(cost / litres, 4) if litres > 0 and cost > 0 else None,
+            "complete": unpriced < EPS}
 
 
 # ------------------------------------------------------------ for profitability
@@ -538,6 +568,35 @@ def targets(db: Session, farm_id: str) -> dict:
                                   .order_by(mm.MaintenanceWorkOrder.work_order_no))]
     return {"groups": groups, "crop_cycles": sorted(cycles, key=lambda x: x["label"]), "work_orders": orders,
             "activities": list(ACTIVITIES), "tasks": list(TASKS)}
+
+
+def suggestions(db: Session, farm_id: str, user_id: str) -> list[dict]:
+    """What this person is likely to have worked on: their responsibilities
+    as targets — a group or animal as it is, a species as its activity, a
+    field as its active crop cycles — with the duties that are tasks."""
+    from app.services import finance_service as finance
+    from app.services import responsibility_service as rs
+    out: dict[tuple[str, str], dict] = {}
+
+    def add(tt: str, tid: str, tasks: list[str]) -> None:
+        row = out.setdefault((tt, tid), {"target_type": tt, "target_id": tid, "tasks": []})
+        row["tasks"] += [t for t in tasks if t not in row["tasks"]]
+
+    for r in rs.of_user(db, user_id):
+        if r.farm_id != farm_id:
+            continue
+        tasks = [d for d in (r.duties or []) if d in TASKS]
+        if r.scope_type in ("group", "animal"):
+            add(r.scope_type, r.scope_id, tasks)
+        elif r.scope_type == "species":
+            add("activity", finance.ACTIVITY_OF_SPECIES.get(r.scope_id, "livestock"), tasks)
+        elif r.scope_type == "field":
+            for c in db.scalars(select(models.CropPlanting).where(models.CropPlanting.farm_id == farm_id,
+                                                                  models.CropPlanting.field_id == r.scope_id,
+                                                                  models.CropPlanting.status == "active")):
+                add("crop_cycle", c.id, tasks)
+    labels = _labels(db, farm_id, [Allocation("x", "x", user_id, date.today(), 1, tt, tid) for tt, tid in out])
+    return [{**row, "label": labels.get(key, key[1])} for key, row in out.items()]
 
 
 # ------------------------------------------------------------ signals
