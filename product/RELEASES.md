@@ -1,5 +1,19 @@
 # Releases
 
+## v0.8.26 (2026-12-03) — My work today, and dairy labour per litre
+
+- **My work today on My Day.**
+  - A worker sees their own hours today: at work, on work, and what is left.
+  - The work they look after shows as chips: their groups and animals, their species as its activity, and their fields' active crop cycles.
+  - One tap opens that work already chosen, with their duty there as the task and the hours left as the hours. Choosing the hours and saving takes two more taps.
+  - "Other work" lists their own work first, then the rest of the farm's.
+  - Their own entry is corrected with its reason.
+  - Offline, an entry waits in the outbox and is sent once.
+- **Dairy labour per litre** on the Employees page's labour card, against the period before.
+  - Marked "partial" while a dairy hour is unpriced.
+  - Shown only to the Employees approval right or Finance.
+- **No migration.** Pre-release: not production-ready.
+
 ## v0.8.25 (2026-12-03) — Where the hours went and what each piece of work cost
 
 - **Work time on the Employees page.**
