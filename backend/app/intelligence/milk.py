@@ -251,7 +251,7 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
             method=f"backtested baselines on the farm-day calendar ({', '.join(f.candidates)}), best: {f.method}", generated_at=generated))
 
     # 3. Cows whose milk fell: the milk investigation's own findings.
-    drops = mi.milk_drop_signals(db, farm_id)
+    drops = [s for s in mi.milk_drop_signals(db, farm_id) if s.metadata.get("status") != "incomplete_records"]  # missing milkings are not drops
     if drops:
         facts = [Fact(f"{s.title}: {s.description}", s.metadata.get("change_pct"), "%", [{"type": "animal", "id": s.entity_id},
                       {"type": "milk_investigation", "path": s.metadata.get("investigation")}], kind="anomaly") for s in drops]
@@ -327,7 +327,7 @@ def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
     recorded = [s for s in series if s["complete"]]
     partial = [s for s in series if s["liters"] is not None and not s["complete"]]
     gaps = [f"{s['day']}: " + (f"{', '.join(s['missing_milkings'])} missing" if s["liters"] is not None else "no record")
-            for s in series if not s["complete"]]
+            for s in reversed(series) if not s["complete"]]  # the most recent first: the list shown is cut at 10
     rec = [{"type": "milk_records", "animal_id": animal.id, "from": series[0]["day"] if series else None, "to": series[-1]["day"] if series else None}]
     out: list[Insight] = []
     if inv["status"] == "insufficient_data":
@@ -353,11 +353,15 @@ def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
             facts.append(Fact(f"On the same {n} complete day(s) of the last {BASELINE_DAYS}, she gave {mine:.1f} L a day; the rest of the herd {theirs:.1f} L per cow.",
                               round(mine - theirs, 1), "L/day", rec + [{"type": "milk_records", "farm_id": animal.farm_id}], "comparison"))
         drop = inv["status"] == "drop"
+        incomplete = inv["status"] == "incomplete_records"
         out.append(Insight(
             key=f"milk.cow.{animal.id}", domain="milk", subject={"type": "animal", "id": animal.id},
-            title=(f"{animal.name}'s milk down {abs(inv['change_pct']):.0f} %" if drop else f"{animal.name}'s milk is steady"),
-            summary=f"{inv['recent_avg_l']} L per day against {inv['baseline_avg_l']} L ({inv['change_pct']:+.1f} %).",
-            severity="act" if drop else "info", facts=facts,
+            title=(f"{animal.name}'s milk down {abs(inv['change_pct']):.0f} %" if drop
+                   else f"{animal.name}: milkings not recorded" if incomplete else f"{animal.name}'s milk is steady"),
+            summary=(f"Her recorded litres fell to {inv['recent_avg_l']} L a day from {inv['baseline_avg_l']} L, but her litres per milking held: "
+                     "missing records, not a judged drop." if incomplete
+                     else f"{inv['recent_avg_l']} L per day against {inv['baseline_avg_l']} L ({inv['change_pct']:+.1f} %)."),
+            severity="act" if drop else "watch" if incomplete else "info", facts=facts,
             assumptions=["Whole farm days only; today is not counted until it is over."],
             completeness=completeness(len(series), len(recorded), gaps, unit="complete days"),
             uncertainty=uncertainty("moderate" if inv["explanations"] or inv["unknowns"] else "low",

@@ -169,6 +169,8 @@ def test_her_forecast_and_her_comparison_use_her_complete_days(herd):
     assert f.completeness["present"] == 53
     assert any("evening missing" in m for m in f.completeness["missing"])
     judged = ins[f"milk.cow.{a.id}"]
+    # Her evenings missing are not a drop: her litres per milking held (milk investigation, incomplete_records).
+    assert judged.title == f"{a.name}: milkings not recorded" and judged.severity == "watch"
     cmp = [x for x in judged.facts if x.kind == "comparison"]
     assert cmp, [x.statement for x in judged.facts]
     assert "11 complete day(s) of the last 14, she gave 24.0 L a day; the rest of the herd 20.0 L per cow" in cmp[0].statement and cmp[0].value == 4.0

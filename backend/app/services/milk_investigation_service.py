@@ -8,6 +8,8 @@
       too (a shared cause: water, feed bunk, machine, weather)
     → what the records cannot say (no feeding records, no peers) is listed as
       unknown, never as normal
+    → when missing milkings alone explain the fall (litres per milking held
+      up), the status is "incomplete_records", not a drop
     → practical next checks; never a diagnosis, a prescription or a dose
 
 Read-only: computed from the canonical records each time, stored nowhere.
@@ -256,11 +258,16 @@ def investigate(db: Session, animal: models.Animal) -> dict:
         acts.append({"kind": "check_shared", "text": "Check what the group shares: water supply, feed bunk, milking machine, shade."})
     if not kinds:
         acts.append({"kind": "observe", "text": "Nothing in the records explains the drop: observe her and record what you see."})
+    # Missing milkings that fully explain the fall (her litres per milking held up) are a records problem, not a drop:
+    # said as such, so a missing evening is never reported as half her milk lost.
+    rec = next((e for e in ex if e["kind"] == "recording"), None)
+    if rec is not None and rec["confidence"] >= 0.8:
+        out["status"] = "incomplete_records"
     return out
 
 
 def milk_drop_signals(db: Session, farm_id: str) -> list:
-    """One item per cow in milk whose milk fell, with the best explanation."""
+    """One item per cow in milk whose milk fell, with the best explanation; or whose milkings were not recorded."""
     from app.core import permissions as perms
     from app.services.signals_service import Signal
 
@@ -271,6 +278,16 @@ def milk_drop_signals(db: Session, farm_id: str) -> list:
         if a is None or a.lifecycle_status != "active":
             continue
         r = investigate(db, a)
+        if r.get("status") == "incomplete_records":
+            rec = next(e for e in r["explanations"] if e["kind"] == "recording")
+            out.append(Signal(
+                source_type="milk_drop", source_id=a.id, module_code=perms.MILK_PRODUCTION, notification_type="milk_drop",
+                title=f"{a.name}: milkings not recorded",
+                description=f"{rec['evidence'][0]}. {rec['evidence'][1]} Not a milk drop: complete her records.",
+                priority="medium", entity_type="animal", entity_id=a.id,
+                metadata={"change_pct": None, "status": "incomplete_records", "explanations": ["recording"],
+                          "investigation": f"/animals/{a.id}/milk-investigation", "impact": None}))
+            continue
         if r.get("status") != "drop":
             continue
         top = r["explanations"][0] if r["explanations"] else None

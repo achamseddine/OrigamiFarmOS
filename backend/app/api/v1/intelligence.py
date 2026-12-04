@@ -32,6 +32,7 @@ from app.intelligence import feed as feed_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
 from app.intelligence.readonly import read_only_session
+from app.intelligence.verify import verify
 from app.repositories.base import now
 from app.services import command_center_service, signals_service
 
@@ -54,7 +55,7 @@ def _for_audience(items: list[dict], full: bool) -> list[dict]:
     if full:
         return out
     return [{"key": i["key"], "domain": i["domain"], "title": i["title"], "summary": i["summary"], "severity": i["severity"],
-             "actions": i["actions"], "subject": i["subject"], "generated_at": i["generated_at"]} for i in out]
+             "actions": i["actions"], "subject": i["subject"], "generated_at": i["generated_at"], "i18n": i.get("i18n")} for i in out]
 
 
 def _envelope(items: list[dict], full: bool) -> dict:
@@ -76,11 +77,11 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
     items, withheld = [], []
     with read_only_session(db.get_bind()) as ro:
         if _can(pm, perms.MILK_PRODUCTION):
-            items += [i.to_dict() for i in milk_intel.herd_insights(ro, current_user.farm_id)]
+            items += [i.to_dict() for i in verify(ro, current_user.farm_id, milk_intel.herd_insights(ro, current_user.farm_id))]
         else:
             withheld.append(perms.MILK_PRODUCTION)
         if _can(pm, perms.FEED_NUTRITION):
-            items += [i.to_dict() for i in feed_intel.insights(ro, current_user.farm_id)]
+            items += [i.to_dict() for i in verify(ro, current_user.farm_id, feed_intel.insights(ro, current_user.farm_id))]
         else:
             withheld.append(perms.FEED_NUTRITION)
         modules = {m for m, r in pm.items() if r.get(perms.VIEW)}
@@ -96,14 +97,14 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
 def milk_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.MILK_PRODUCTION))) -> dict:
     pm = load_permission_map(db, current_user)
     with read_only_session(db.get_bind()) as ro:
-        return _envelope([i.to_dict() for i in milk_intel.herd_insights(ro, current_user.farm_id)], _manager(pm))
+        return _envelope([i.to_dict() for i in verify(ro, current_user.farm_id, milk_intel.herd_insights(ro, current_user.farm_id))], _manager(pm))
 
 
 @router.get("/context/feed")
 def feed_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.FEED_NUTRITION))) -> dict:
     pm = load_permission_map(db, current_user)
     with read_only_session(db.get_bind()) as ro:
-        return _envelope([i.to_dict() for i in feed_intel.insights(ro, current_user.farm_id)], _manager(pm))
+        return _envelope([i.to_dict() for i in verify(ro, current_user.farm_id, feed_intel.insights(ro, current_user.farm_id))], _manager(pm))
 
 
 @router.get("/context/animal/{animal_id}")
