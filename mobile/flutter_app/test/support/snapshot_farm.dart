@@ -37,6 +37,7 @@ import 'package:farmos/providers/notifications_provider.dart';
 import 'package:farmos/providers/pharmacy_provider.dart';
 import 'package:farmos/providers/production_provider.dart';
 import 'package:farmos/providers/recommendations_provider.dart';
+import 'package:farmos/providers/intelligence_provider.dart';
 import 'package:farmos/providers/sales_provider.dart';
 import 'package:farmos/providers/tasks_provider.dart';
 import 'package:farmos/providers/visits_provider.dart';
@@ -101,6 +102,7 @@ class SnapshotApi extends ApiClient {
       throw refusal;
     }
     writes.add((method, path, body));
+    if (snapshot.containsKey('$method $path')) return _copy(snapshot['$method $path']);
     if (offline) return <String, dynamic>{'queued': true, kPendingFlag: true, 'id': 'local-${writes.length}'};
     return <String, dynamic>{'id': 'local-${writes.length}', if (body is Map) ...body.cast<String, dynamic>()};
   }
@@ -169,6 +171,7 @@ class SnapshotFarm {
         ChangeNotifierProvider(lazy: false, create: (_) => SalesProvider(apiClient: api, farmId: user.farmId)),
         ChangeNotifierProvider(lazy: false, create: (_) => MounehProvider(apiClient: api)..load()),
         ChangeNotifierProvider(lazy: false, create: (_) => VisitsProvider(apiClient: api)),
+        ChangeNotifierProvider(create: (_) => IntelligenceProvider(apiClient: api)),
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,

@@ -258,10 +258,14 @@ class TestOnlyStockMovingFeedIsFed:
         base_cost = client.get(f"{API}/feed-costs", params={"days": 7}, headers=h).json()
         base_cost_qty = next((p["quantity"] for p in base_cost["by_product"] if p["feed_product_id"] == MIX), 0.0)
 
-        _feed(client, "group", HERD, MIX, 33, event_type="delivered", at=datetime.now(UTC) - timedelta(minutes=50))
+        # Delivered, then refused, then eaten — all earlier today on the farm's calendar. "50 minutes ago" alone falls
+        # on yesterday in Beirut during the first 50 minutes after the farm's midnight (22:00 UTC in winter).
+        now = datetime.now(UTC)
+        start = min(max(now - timedelta(minutes=50), _local(_farm_today(), 0).astimezone(UTC) + timedelta(seconds=1)), now)
+        _feed(client, "group", HERD, MIX, 33, event_type="delivered", at=start)
         on_hand = client.get(f"{API}/feed-products/{MIX}", headers=h).json()["availability"]["on_hand"]
-        _feed(client, "group", HERD, MIX, 2, event_type="refusal", at=datetime.now(UTC) - timedelta(minutes=5))
-        _feed(client, "group", HERD, MIX, 25, event_type="consumed_estimate", at=datetime.now(UTC) - timedelta(minutes=4))
+        _feed(client, "group", HERD, MIX, 2, event_type="refusal", at=start + (now - start) * 0.9)
+        _feed(client, "group", HERD, MIX, 25, event_type="consumed_estimate", at=start + (now - start) * 0.92)
         assert client.get(f"{API}/feed-products/{MIX}", headers=h).json()["availability"]["on_hand"] == on_hand, "a refusal moves no stock"
 
         plan = _plan(client)

@@ -13,18 +13,24 @@ week for all of it.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 
 from app.core.duplicates import PREFIX
 from app.domain import models
+from app.services import farm_time
 from tests.conftest import auth_headers
 
 API = "/api/v1"
 FARM = "farm-origami"
 BELLA = "cow-744"
 WORKER = "karim.worker@origami.farm"
+
+
+def _today(db):
+    """The farm's day (Beirut), which the server files a milking under — not the UTC date."""
+    return farm_time.today(db, FARM)
 
 
 def _h(client, email="rami@origami.farm"):
@@ -73,7 +79,7 @@ def test_a_milking_handed_over_calves_then_the_collector(client, db_session):
     assert (sale["liters"], sale["price_per_liter"], sale["amount"], sale["buyer_name"], sale["payment_status"]) == (8, 0.5, 4.0, "Abu Ali (collector)", "pending")
     assert client.get(f"{API}/production/milk-tank", headers=manager).json()["balance_l"] == round(tank - 12, 3)
     milking = next(m for m in client.get(f"{API}/production/milk-handovers", headers=manager).json()["milkings"]
-                   if m["day"] == date.today().isoformat() and m["session"] == "morning")
+                   if m["day"] == _today(session).isoformat() and m["session"] == "morning")
     assert (milking["calves_l"], milking["collected_l"], milking["handed_over"], milking["paid"]) == (4, 8, True, False)
     assert milking["milked_l"] >= 12
     # The calves' milk is on the milk report.
@@ -94,7 +100,8 @@ def test_the_same_milking_twice_is_asked(client):
     assert _handover(client, manager, confirm_duplicate=True).status_code == 201
 
 
-def test_a_handover_needs_the_collector_set_and_milk_in_the_tank(client):
+def test_a_handover_needs_the_collector_set_and_milk_in_the_tank(client, db_session):
+    session, _ = db_session
     manager = _h(client)
     no_collector = _handover(client, manager)
     assert no_collector.status_code == 422 and "collector" in no_collector.json()["detail"]
@@ -107,7 +114,7 @@ def test_a_handover_needs_the_collector_set_and_milk_in_the_tank(client):
     assert _handover(client, worker, collected_l=tank + 50, session="evening", allow_negative=True).status_code == 403
     assert _handover(client, manager, collected_l=tank + 50, session="evening", allow_negative=True).status_code == 201
     assert _handover(client, manager, calves_l=0, collected_l=0).status_code == 422
-    assert _handover(client, manager, day=(date.today() + timedelta(days=1)).isoformat()).status_code == 422
+    assert _handover(client, manager, day=(_today(session) + timedelta(days=1)).isoformat()).status_code == 422
     assert _handover(client, manager, session="night").status_code == 422
 
 
@@ -131,7 +138,7 @@ def test_the_weekly_payment_settles_every_collection_and_keeps_the_difference(cl
     ids = []
     for i, s in enumerate(("morning", "evening")):
         for back in range(2):
-            r = _handover(client, manager, session=s, day=(date.today() - timedelta(days=back)).isoformat(), calves_l=2, collected_l=10)
+            r = _handover(client, manager, session=s, day=(_today(session) - timedelta(days=back)).isoformat(), calves_l=2, collected_l=10)
             assert r.status_code == 201, r.text
     owed = client.get(f"{API}/finance/owed", headers=manager).json()["receivables"]
     collector = [i for i in owed["items"] if i["buyer_name"] == "Abu Ali (collector)"]

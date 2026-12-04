@@ -23,6 +23,7 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5, W13) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. A positive residue now holds the milk (W13). Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
+| Explaining the analyses (ask in EN/AR) | 🔴 → 🟡 (AI-1) | Ask Origami answers milk, feed and stock questions from the records with their evidence; a local model words the answer, checked number by number. No crops, procurement or inventory evidence yet; Arabic wording is weaker. |
 | Personnel (attendance, payroll) | 🔴 → 🟡 (W9–W12) | Attendance per day, now also clocked in and out by the worker on their own tablet (W12); pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
 
 ## Workflow review W1–W6 (2026-12-03, W13)
@@ -57,8 +58,47 @@ Next after W13: milk-drop outcome measured as litres recovered; feed-lot lab fai
 11. **W12 Clock in and out on the worker's own tablet.** Done (branch `claude/w12-clock-in`). Follow-up: a farm setting to
     require the manager's confirmation of self-recorded days; a location or QR check at clock-in.
 12. **W13 Workflow review: residue hold, connected findings, supplier quality.** Done (branch `claude/w13-workflow-intelligence`).
+13. **AI-1 Origami Intelligence: Ask Origami and explained insights on a local model.** Done (branch
+    `claude/origami-intelligence`). Next: panels and evidence for crops, procurement and inventory; cross-module
+    insights; fixed Arabic sentence templates for the main figures; evaluate `qwen3.5:9b` and a GPU.
 
 ## Completed workflows
+
+### AI-1 — Origami Intelligence: Ask Origami and explained insights (branch `claude/origami-intelligence`)
+- **Farm problem:** the analyses existed (milk-drop investigation, feed performance, stock forecasts), but a manager
+  had to know where each one lives and read its figures; there was no way to ask "why did Luna's milk drop?" in
+  Arabic or English and get an answer tied to the records.
+- **The user can now:**
+  - ask Origami about milk, feed or stock, in English or Arabic, from the Intelligence page or from an animal, the
+    Milk page or the Feed page;
+  - read the records' answer at once (facts, records counted, assumptions, missing data, uncertainty), then the local
+    model's wording of it when the farm runs one;
+  - as a manager, see the milk and feed insights by severity, the modules withheld from them and the outcomes of
+    handled priorities;
+  - as a worker, see the insights on the page with their actions only.
+- **Origami detects or calculates:** nothing new. The evidence comes from the existing services: the milk-drop
+  investigation, feed performance, stock cover and the daily milk series. The milk forecast picks, by a rolling backtest, among
+  the last day, a 7-day mean, a 14-day drift and (when StatsForecast is installed) AutoETS, and reports the backtest
+  error as its range.
+- **Rules kept:**
+  - The model only words verified results. Every number in a sentence must be in the facts that sentence cites; a
+    dose or an unknown citation rejects the text; the records' answer is shown instead and the rejected text is kept
+    for the manager.
+  - Medication and dose questions are answered by rule; the model is not asked.
+  - Retrieval is read-only and permission-filtered: a module the user cannot see is withheld and named. The model
+    runs no SQL and changes no record.
+  - No numeric confidence: support is said in words, with the reasons.
+  - Offline, Ask is disabled; cached insights show their age; the panel says how many records are still in the
+    outbox and not yet in the answer.
+  - Each farm sees only its own questions; every question is kept with its evidence and audited.
+- **Tested:** `tests/test_intelligence.py` (14); `tests/test_intelligence_forecast.py` (8, one only where StatsForecast is installed); `test/records/intelligence_test.dart` (6); a real-model evaluation
+  (`docs/evaluations/AI-EVALUATION-2026-12-03.md`).
+- **Still incomplete:**
+  - Crops, procurement and inventory pages have no Intelligence panel yet; crops are out of the evidence.
+  - Arabic wording by `qwen3.5:4b` omits figures and adds small phrases the number check cannot catch.
+  - `qwen3.5:9b` and GPU speed are not evaluated; on 4 CPUs an answer takes 23–70 s and about 6 GB of RAM.
+  - No scikit-learn model and no pgvector: the farm's history is too short to justify either.
+  - Insights are computed on request, not cached on the server.
 
 ### W13 — Residue hold, connected findings, supplier quality (branch `claude/w13-workflow-intelligence`)
 - **Farm problem:** a positive antibiotic screen raised an alert but did not stop the milk; a cow's milk drop, her high cell

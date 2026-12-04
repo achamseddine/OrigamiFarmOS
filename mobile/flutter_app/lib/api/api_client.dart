@@ -439,6 +439,11 @@ class ApiClient {
   /// the "internet required the first time" rule.
   Future<dynamic> authenticate(String path, {Object? body}) => send('POST', path, body: body);
 
+  /// A question whose answer only means something now (Ask Origami): never
+  /// queued in the outbox to be sent later, never answered from the cache.
+  /// Offline it fails at once and the screen says so.
+  Future<dynamic> askNow(String path, {Object? body}) => send('POST', path, body: body);
+
   Future<dynamic> _write(String method, String path, {Object? body, Map<String, dynamic>? query}) async {
     final store = _store;
     if (store == null || !store.available) {

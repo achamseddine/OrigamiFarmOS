@@ -608,6 +608,213 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/status:
+    get:
+      tags:
+      - intelligence
+      summary: Status
+      operationId: status_api_v1_intelligence_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Status Api V1 Intelligence Status Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/insights:
+    get:
+      tags:
+      - intelligence
+      summary: Insights
+      operationId: insights_api_v1_intelligence_insights_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: days
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 60
+          minimum: 1
+          default: 7
+          title: Days
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Insights Api V1 Intelligence Insights Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/context/milk:
+    get:
+      tags:
+      - intelligence
+      summary: Milk Context
+      operationId: milk_context_api_v1_intelligence_context_milk_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Milk Context Api V1 Intelligence Context Milk Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/context/feed:
+    get:
+      tags:
+      - intelligence
+      summary: Feed Context
+      operationId: feed_context_api_v1_intelligence_context_feed_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Feed Context Api V1 Intelligence Context Feed Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/context/animal/{animal_id}:
+    get:
+      tags:
+      - intelligence
+      summary: Animal Context
+      operationId: animal_context_api_v1_intelligence_context_animal__animal_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: animal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Animal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Animal Context Api V1 Intelligence Context Animal  Animal Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/ask:
+    post:
+      tags:
+      - intelligence
+      summary: Ask
+      operationId: ask_api_v1_intelligence_ask_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Ask Api V1 Intelligence Ask Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - intelligence
+      summary: My Questions
+      operationId: my_questions_api_v1_intelligence_ask_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response My Questions Api V1 Intelligence Ask Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/ask/{interaction_id}:
+    get:
+      tags:
+      - intelligence
+      summary: Get Answer
+      operationId: get_answer_api_v1_intelligence_ask__interaction_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: interaction_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Interaction Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Answer Api V1 Intelligence Ask  Interaction Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/documents:
     post:
       tags:
@@ -17633,6 +17840,41 @@ components:
       required:
       - approval_reference
       title: ApproveVersionIn
+    AskIn:
+      properties:
+        question:
+          type: string
+          maxLength: 500
+          minLength: 2
+          title: Question
+        language:
+          anyOf:
+          - type: string
+            pattern: ^(en|ar)$
+          - type: 'null'
+          title: Language
+        context_type:
+          anyOf:
+          - type: string
+            pattern: ^(animal|milk|feed)$
+          - type: 'null'
+          title: Context Type
+        context_id:
+          anyOf:
+          - type: string
+            maxLength: 36
+          - type: 'null'
+          title: Context Id
+        client_ref:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Client Ref
+      type: object
+      required:
+      - question
+      title: AskIn
     AssessmentCreate:
       properties:
         formula_version_id:

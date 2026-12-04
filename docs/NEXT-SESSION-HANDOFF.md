@@ -1,18 +1,26 @@
-# Next-session handoff (2026-12-03, v0.8.27 → W13)
+# Next-session handoff (2026-12-03, v0.8.28 → Origami Intelligence)
 
 ## Current state
-- **v0.8.27 released:** [PR #54](https://github.com/achamseddine/OrigamiFarmOS/pull/54), merge `4bde7a6`, built as
-  `tablet-v0.8.27-build-120` and `web-v0.8.27-build-49`. W12 Clock in and out (no migration).
-- **In progress:** W13 workflow review on `claude/w13-workflow-intelligence` (no migration); release v0.8.28.
-  - A positive residue screen holds the milk (cow) or the tank (no sale, no collection).
-  - A cow's findings are one card in Today's Priorities.
-  - Supplier quality in purchase proposals.
-  - The review of W1–W6 is in `docs/PRODUCT-VISION-GAP.md`.
+- **v0.8.28 released:** [PR #55](https://github.com/achamseddine/OrigamiFarmOS/pull/55), merge `091ca2f`, built as
+  `tablet-v0.8.28-build-121` (app-release.apk) and `web-v0.8.28-build-50` (origami-farmos-web.zip). W13: a positive
+  residue holds the milk (cow) or the tank; a cow's findings are one card; supplier quality in purchase proposals
+  (no migration).
+- **In progress:** Origami Intelligence on `claude/origami-intelligence`, release v0.8.29, migration `a1c3e5f7b9d2`
+  (revises `f6c8e0a2b4d6`).
+  - Ask Origami (EN/AR): the records' answer at once; a local model's wording, checked number by number.
+  - The Intelligence page for managers; insight panels on the animal, Milk and Feed pages.
+  - ADR-011, the operator guide `docs/AI-LOCAL-MODEL.md`, and the evaluation
+    `docs/evaluations/AI-EVALUATION-2026-12-03.md` (`qwen3.5:4b` on CPU).
+  - Next: crops, procurement and inventory evidence; Arabic sentence templates; evaluate `qwen3.5:9b`.
 - **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
   automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.
 - **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
-- **Not validated by any of this:** a physical tablet, the real farm, production.
+- **Not validated by any of this:** a physical tablet, the real farm, production, a GPU.
+
+## Earlier state (v0.8.27)
+- **v0.8.27 released:** [PR #54](https://github.com/achamseddine/OrigamiFarmOS/pull/54), merge `4bde7a6`, built as
+  `tablet-v0.8.27-build-120` and `web-v0.8.27-build-49`. W12 Clock in and out (no migration).
 
 ## Earlier state (v0.8.26)
 - **v0.8.26 released:** [PR #53](https://github.com/achamseddine/OrigamiFarmOS/pull/53), merge `ce6dd65`, built as
