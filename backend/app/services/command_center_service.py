@@ -200,8 +200,46 @@ def personnel_signals(db: Session, farm_id: str) -> list:
             + labour_signals(db, farm_id))
 
 
+# Suggestions (v0.8.31 B4) raised only where no other source already says the same thing: a cow's milk drop and her
+# missing milkings are milk_drop items already, so only the vet reviews, the herd investigations and the follow-ups
+# measured as not improved come in here; a vet review joins her other findings as one situation (connect()).
+SUGGESTION_SIGNAL_KINDS = ("vet_review", "herd_shared_cause")
+FOLLOW_UP_DAYS = 7
+
+
+def suggestion_signals(db: Session, farm_id: str) -> list:
+    from app.domain import intelligence_models as im
+
+    out = []
+    for sg in db.scalars(select(im.IntelligenceSuggestion).where(im.IntelligenceSuggestion.farm_id == farm_id,
+                                                                im.IntelligenceSuggestion.status == "open",
+                                                                im.IntelligenceSuggestion.kind.in_(SUGGESTION_SIGNAL_KINDS))):
+        vet = sg.kind == "vet_review"
+        out.append(_signal(
+            source_type="ai_suggestion", source_id=sg.id, module_code=perms.ANIMAL_HEALTH if vet else perms.AI_INTELLIGENCE,
+            notification_type="ai_suggestion",
+            title=(f"Vet review suggested — {sg.subject_label}" if vet else f"Herd milk investigation — {sg.subject_label}"),
+            description=f"{sg.issue[:220]} Suggested, not done: {('the vet decides' if vet else 'the manager decides')}.",
+            priority="high" if vet else "medium", entity_type="animal" if sg.subject_type == "animal" else "intelligence_suggestion",
+            entity_id=sg.subject_id if sg.subject_type == "animal" else sg.id,
+            metadata={"suggestion_id": sg.id, "kind": sg.kind, "version": sg.version, "requires_vet": sg.requires_vet}))
+    since = now() - timedelta(days=FOLLOW_UP_DAYS)
+    for sg in db.scalars(select(im.IntelligenceSuggestion).where(im.IntelligenceSuggestion.farm_id == farm_id,
+                                                                im.IntelligenceSuggestion.status == "closed",
+                                                                im.IntelligenceSuggestion.outcome.in_(("not_improved", "workflow_not_followed")))):
+        if ensure_utc(sg.updated_at) < since:
+            continue
+        out.append(_signal(
+            source_type="ai_suggestion_follow_up", source_id=sg.id, module_code=perms.AI_INTELLIGENCE, notification_type="ai_suggestion",
+            title=f"Follow-up: {sg.subject_label} — {'not improved' if sg.outcome == 'not_improved' else 'workflow not opened'}",
+            description=f"Accepted {ensure_utc(sg.decided_at).date().isoformat() if sg.decided_at else ''}: {sg.expected_outcome[:160]}",
+            priority="medium", entity_type="intelligence_suggestion", entity_id=sg.id,
+            metadata={"suggestion_id": sg.id, "kind": sg.kind, "outcome": sg.outcome, "outcome_detail": sg.outcome_detail}))
+    return out
+
+
 SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproduction_signals, stale_case_signals, milk_drop_signals, lab_signals,
-           personnel_signals)
+           personnel_signals, suggestion_signals)
 
 
 # ------------------------------------------------------- connected findings (W13)

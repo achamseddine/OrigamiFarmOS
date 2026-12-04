@@ -22,7 +22,8 @@ UNCERTAINTY = ("low", "moderate", "high")
 # `assumptions`; recommendations are its `actions` (never carried out by
 # Origami: a person decides and acts through the app's own workflows).
 CATEGORIES = ("fact", "assumption", "forecast", "hypothesis", "recommendation")
-_CATEGORY_OF_KIND = {"forecast": "forecast", "explanation": "hypothesis", "hypothesis": "hypothesis", "assumption": "assumption",
+_CATEGORY_OF_KIND = {"forecast": "forecast", "explanation": "hypothesis", "hypothesis": "hypothesis", "possible_explanation": "hypothesis",
+                     "assumption": "assumption",
                      "recommendation": "recommendation"}
 
 

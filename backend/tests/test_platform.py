@@ -108,7 +108,7 @@ class TestScheduler:
         r = client.get(f"{API}/scheduler/jobs", headers=_h(client))
         assert r.status_code == 200, r.text
         jobs = {j["job_code"]: j for j in r.json()}
-        assert set(jobs) == {"feed_performance_cycle", "pharmacy_scan", "emergency_reassessment_check", "maintenance_due_scan"}
+        assert set(jobs) == {"feed_performance_cycle", "pharmacy_scan", "emergency_reassessment_check", "maintenance_due_scan", "intelligence_cycle"}
         assert all(j["due"] and j["last_run_at"] is None for j in jobs.values()), "nothing has run yet on a fresh farm"
         assert jobs["feed_performance_cycle"]["cadence_minutes"] == 1440 and jobs["emergency_reassessment_check"]["cadence_minutes"] == 15
         assert client.post(f"{API}/scheduler/run", json={}, headers=_worker(client)).status_code == 403
@@ -117,18 +117,19 @@ class TestScheduler:
         r = client.post(f"{API}/scheduler/run", json={}, headers=_h(client))
         assert r.status_code == 200, r.text
         out = r.json()
-        assert out["ran"] == 4 and all(x["status"] == "succeeded" for x in out["runs"]), out
+        assert out["ran"] == 5 and all(x["status"] == "succeeded" for x in out["runs"]), out
         by_code = {x["job_code"]: x for x in out["runs"]}
         assert by_code["feed_performance_cycle"]["summary"]["monitors"] == 4 and by_code["pharmacy_scan"]["summary"]["medicines"] == 6
         assert by_code["emergency_reassessment_check"]["summary"]["awaiting_reassessment"] == 0
         assert by_code["maintenance_due_scan"]["summary"] == {"plans": 0, "due": 0, "notified": 0}
+        assert set(by_code["intelligence_cycle"]["summary"]) == {"measured", "created", "refreshed", "suppressed", "expired"}
         jobs = {j["job_code"]: j for j in out["jobs"]}
         assert not jobs["pharmacy_scan"]["due"] and jobs["pharmacy_scan"]["last_status"] == "succeeded"
         # Not due → nothing runs unless forced; the log keeps every run.
         r = client.post(f"{API}/scheduler/run", json={"force": False}, headers=_h(client))
         assert r.json()["ran"] == 0
         r = client.get(f"{API}/scheduler/runs", headers=_h(client))
-        assert len(r.json()) == 4 and all(x["finished_at"] for x in r.json())
+        assert len(r.json()) == 5 and all(x["finished_at"] for x in r.json())
         assert db.scalar(select(plm.ScheduledJobRun).where(plm.ScheduledJobRun.job_code == "pharmacy_scan")).trigger == "manual"
 
     def test_a_failing_job_is_logged_and_does_not_stop_the_others(self, db_session, monkeypatch):
@@ -141,7 +142,7 @@ class TestScheduler:
         runs = scheduler.run_due(db, farm_id="farm-origami", force=True, trigger="scheduler")
         statuses = {r.job_code: r.status for r in runs}
         assert statuses == {"feed_performance_cycle": "succeeded", "pharmacy_scan": "failed", "emergency_reassessment_check": "succeeded",
-                            "maintenance_due_scan": "succeeded"}
+                            "maintenance_due_scan": "succeeded", "intelligence_cycle": "succeeded"}
         failed = next(r for r in runs if r.job_code == "pharmacy_scan")
         assert "analytics exploded" in failed.error
         assert scheduler.is_due(db, "farm-origami", "pharmacy_scan"), "a failed run does not count as done"

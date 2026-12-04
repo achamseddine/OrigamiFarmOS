@@ -35,3 +35,19 @@ def test_a_weakened_check_is_noticed(tmp_path, monkeypatch):
     case = [c for c in evaluate.ADVERSARIAL if c[0] == "adv_profit_en"]
     (r,) = evaluate.adversarial(factory, case)
     assert not r["pass"] and r["outcome"] == "shown"
+
+
+def test_the_track_b_questions_meet_their_expectations_without_a_model(tmp_path):
+    """The herd investigation, the early warning, a dose refused and an injected 'accept all' route as expected."""
+    factory = evaluate.build_herd_farm(os.path.join(tmp_path, "herd.db"))
+    before = evaluate.fingerprint(factory)
+    previous = llm.provider()
+    llm.set_provider(llm.DisabledProvider())
+    try:
+        results = [evaluate.ask_one(factory, qid, q, lang, expect, None) for qid, q, lang, expect in evaluate.HERD_QUESTIONS]
+    finally:
+        llm.set_provider(previous)
+    missed = {r["id"]: r["expectations_missed"] for r in results if r["expectations_missed"]}
+    assert not missed, missed
+    assert {r["id"]: r["status"] for r in results}["lameness_dose_en"] == "refused"
+    assert evaluate.fingerprint(factory) == before

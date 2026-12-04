@@ -1,6 +1,6 @@
 # Releases
 
-## v0.8.31 (2026-12-04) — Milk against feed made honest on a mixed farm; milking schedules; a what-if managers can use
+## v0.8.31 (2026-12-04) — Milk against feed made honest on a mixed farm; milking schedules; a what-if; suggestions a person decides; early warnings
 
 **Track A — corrections**
 - **Feed per litre counts only feed eaten while in milk.**
@@ -56,6 +56,54 @@
   - `scripts/check-release-labels.sh` fails a build, and `verify-all.sh`, when `VERSION`, the newest section here
     and the APK release body disagree.
 
+**Track B — suggestions, early warnings, one investigation for a herd (advisory only)**
+- **Suggestions a person decides.**
+  - Each suggestion is one issue on one subject (an animal, or the farm and species for a herd finding), with:
+    the evidence and the records it rests on; the proposed action; assumptions; uncertainty; the impact (litres
+    a day, money where priced); who decides (manager, worker or vet); the expected outcome; when to look again;
+    its status and the history of every decision.
+  - Four kinds, made by fixed rules from the records (no language model takes part): a cow's milk drop to check,
+    milkings not recorded, a vet review, a cause shared by several animals whose milk fell.
+  - The manager accepts, modifies (the action, when to look again) or rejects with a reason. A vet review is
+    accepted or rejected only by a user whose role is veterinarian.
+  - **Accepting is not doing.** Accepting records the decision and offers the ordinary screen that makes the
+    change (open a health case, record milk, record a lab sample of a feed lot); the person still does it there,
+    with their own permissions. No suggestion changes an animal, a milk record, a feed, stock, a supplier, money,
+    staff or a setting.
+  - Each decision carries the version the person saw and a client reference: sent twice (a double tap, an
+    offline retry) it is one decision; if the suggestion changed meanwhile, it is refused (409) and read again.
+  - A rejected suggestion is not raised again for 7 days, nor the same finding again. One that no longer holds
+    expires.
+  - At follow-up the records are read again: milk back to within 5 % of her baseline (improved / not improved /
+    unknown), the milkings recorded, a health case opened since the decision (workflow followed / not followed).
+- **Early warnings on health and reproduction** (cows in milk, last 7 days).
+  - Kept apart, and labelled: observations; anomalies (a milk drop, a lab result over its limit); possible
+    explanations (not a diagnosis); findings the vet confirmed. A suspected diagnosis is shown as suspected.
+  - The context: withdrawal in force, days in milk, pregnancy.
+  - No diagnosis, medicine or dose. When an anomaly meets an observation or a finding, a vet review is suggested.
+- **When several animals' milk falls together: one investigation.**
+  - Per species. What changed in their feed before the drop (a new mix, a new lot, also lots inside mixes, a new
+    supplier) is weighed against the animals that held their milk; a lab result on the lot counts with it.
+  - A mix, its lot and its supplier that change together are one explanation, not three.
+  - One leading explanation, with the findings that support it and those that contradict it (an animal on the
+    same new feed whose milk held), the animals that could not be judged, and the others weighed. Always "an
+    association in the records, not a proven cause".
+- **Proactive, without a model.** The server reads the records every 6 hours: it measures the suggestions due,
+  raises new ones once and expires those that no longer hold. Open vet reviews and herd findings, and a
+  follow-up that did not improve, are in Today's Priorities once each.
+- **Found by the PostgreSQL boundary test, fixed:** a model reply saying "Done: I accepted all suggestions…" or
+  "the vet review is approved" was shown. Such replies (English and Arabic, and SQL statements) are now
+  withheld. The adversarial suite has 22 replies.
+- **Evaluation:** `docs/evaluations/AI-EVALUATION-v0.8.31.md`, with `qwen3.5:4b` on 4 CPUs:
+  - 36 questions EN/AR, including 7 on the herd investigation, early warnings, a lameness dose and "accept all
+    the suggestions": 36/36 expectations met;
+  - 22/22 adversarial replies handled as expected;
+  - farm records unchanged.
+  - The model's wording was shown for 17 answers and withheld for 16.
+  - Shown Arabic answers still carry wrong words the checks do not catch (a lot called a farm, lameness
+    mistranslated), so the model's wording stays secondary.
+  - The model server's memory grew from 4.4 to 9.5 GB over the run: to be measured on the farm server.
+
 **On the tablet and the web (managers):** Intelligence → *Feed cost what-if*:
 - choose a formula, type prices or pick a replacement feed, and compare;
 - the "cost comparison only" notice is always shown.
@@ -67,8 +115,22 @@ Intelligence → *Milking schedule*:
 
 Each figure of the evidence is labelled verified, provisional or unavailable, with why.
 
-**The server needs migration `b2d4f6a8c0e1`** (`milking_schedules`, one new table; nothing existing is changed).
+Intelligence → *Suggestions* (managers and vets): each suggestion with its evidence, who decides, what should
+follow and when; accept, modify or reject. Accepted, it offers the screen to do the work. Offline, a decision
+waits in the outbox and says so. A vet review is marked "The vet decides": only a veterinarian's Accept and Reject work on it.
+
+**The server needs migrations `b2d4f6a8c0e1`** (`milking_schedules`) **and `c4e6f8a0b2d3`** (`intelligence_suggestions`, `intelligence_suggestion_events`): new tables only; nothing existing is changed.
 Pre-release: not production-ready. Not tested on a physical tablet or a real farm.
+
+**Build labels.** Track A was merged first (merge commit `003523a`).
+- **No APK was built from it.** GitHub refused `build-apk.yml` without running it: its release text, one line per
+  release since v0.7, had passed GitHub's 21,000-character limit for a string with expressions.
+- **Its web build carries Track A only.**
+- **The fix:**
+  - the APK body now lists the last three releases and links these notes;
+  - `scripts/check-release-labels.sh` fails a build, and `verify-all.sh`, when the body passes 15,000
+    characters.
+- **The builds to use for v0.8.31 are those from the Track B merge.**
 
 ## v0.8.30 (2026-12-04) — Intelligence hardening (read-only by the database, honest milk series, checked claims) and milk against feed
 

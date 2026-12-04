@@ -11,11 +11,17 @@ runs in a session the database itself keeps read-only (intelligence/readonly.py)
     GET  /intelligence/context/milk|feed      on the module's page
     GET  /intelligence/context/animal/{id}    on the animal's page
     GET  /intelligence/context/dairy          milk against feed: cost per litre, prices, mixes
+    GET  /intelligence/context/health         early warnings per cow (B2) and the herd investigation (B3)
     GET  /intelligence/dairy/scenario         a formula's cost at a price or substitution typed in;
                                               nothing is written (no formula, version or price)
     POST /intelligence/ask                    a question; the evidence answer at once
     GET  /intelligence/ask/{id}               the same, with the narrative when ready
     GET  /intelligence/ask                    my recent questions
+    GET  /intelligence/suggestions            suggestions (manager: all; veterinarian: the veterinary ones)
+    GET  /intelligence/suggestions/{id}       one, with its decision history
+    POST /intelligence/suggestions/refresh    store what the records support now (manager)
+    POST /intelligence/suggestions/{id}/decision  accept | reject | modify; accepting returns the workflow
+                                              to open and changes no farm record
 """
 from __future__ import annotations
 
@@ -33,12 +39,14 @@ from app.domain import models
 from app.intelligence import ask as ask_svc
 from app.intelligence import dairy as dairy_intel
 from app.intelligence import feed as feed_intel
+from app.intelligence import health as health_intel
+from app.intelligence import herd as herd_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
 from app.intelligence.readonly import read_only_session
 from app.intelligence.verify import verify
 from app.repositories.base import now
-from app.services import command_center_service, signals_service
+from app.services import command_center_service, signals_service, suggestion_service
 
 router = APIRouter(prefix="/intelligence", tags=["intelligence"])
 _USE = require_any_permission(perms.AI_INTELLIGENCE, action=perms.VIEW)
@@ -90,6 +98,7 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
             withheld.append(perms.FEED_NUTRITION)
         if _can(pm, perms.MILK_PRODUCTION) and _can(pm, perms.FEED_NUTRITION):
             items += [i.to_dict() for i in verify(ro, current_user.farm_id, dairy_intel.insights(ro, current_user.farm_id))]
+        items += [i.to_dict() for i in verify(ro, current_user.farm_id, _early(ro, current_user.farm_id, pm))]
         modules = {m for m, r in pm.items() if r.get(perms.VIEW)}
         # Measured outcomes: an action's item is "resolved" only when it is no longer among the open signals now.
         signals = signals_service.collect_signals(ro, current_user.farm_id) + signals_service.open_task_signals(ro, current_user.farm_id)
@@ -97,6 +106,27 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
         outcomes = command_center_service.history(ro, current_user.farm_id, current, days=days, visible_modules=modules)
     return {**_envelope(items, True), "withheld_modules": withheld, "outcomes": outcomes,
             "model": llm.provider().status()}
+
+
+def _early(ro: Session, farm_id: str, pm: dict) -> list:
+    """B2 and B3, each where the reader may see what it is read from: a cow's early warning needs animal health and
+    milk; the herd investigation needs milk and feed. One milk investigation per cow serves both."""
+    from app.services import milk_investigation_service as mi
+
+    milk, feed, health = _can(pm, perms.MILK_PRODUCTION), _can(pm, perms.FEED_NUTRITION), _can(pm, perms.ANIMAL_HEALTH)
+    if not milk or not (feed or health):
+        return []
+    inv = {a.id: mi.investigate(ro, a) for a in health_intel.cows_in_milk(ro, farm_id)}
+    out = health_intel.early_warnings(ro, farm_id, inv) if health else []
+    return (herd_intel.investigation(ro, farm_id, inv) if feed else []) + out
+
+
+@router.get("/context/health")
+def health_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.ANIMAL_HEALTH))) -> dict:
+    """Early warnings (B2) and, with feed access, the herd investigation (B3). Never a diagnosis, medicine or dose."""
+    pm = load_permission_map(db, current_user)
+    with read_only_session(db.get_bind()) as ro:
+        return _envelope([i.to_dict() for i in verify(ro, current_user.farm_id, _early(ro, current_user.farm_id, pm))], _manager(pm))
 
 
 @router.get("/context/milk")
@@ -220,3 +250,75 @@ def my_questions(limit: int = Query(default=20, ge=1, le=100), db: Session = Dep
     rows = db.scalars(select(im.AiInteraction).where(im.AiInteraction.farm_id == current_user.farm_id, im.AiInteraction.user_id == current_user.id)
                       .order_by(im.AiInteraction.created_at.desc()).limit(limit)).all()
     return [{"id": r.id, "question": r.question, "status": r.status, "language": r.language, "created_at": r.created_at.isoformat()} for r in rows]
+
+
+# ------------------------------------------------------------------ suggestions (v0.8.31, B1)
+# Drafts made by fixed rules from the records; a person reviews, modifies, rejects or accepts. Accepting records the
+# decision and hands back the ordinary workflow to open: no farm record is created, changed or approved here, and the
+# service can write only suggestion rows, their history, the audit log and the event stream (readonly.audit_scope).
+class DecisionIn(BaseModel):
+    action: str = Field(..., pattern="^(accept|reject|modify)$")
+    expected_version: int = Field(..., ge=1)
+    client_ref: str | None = Field(None, min_length=8, max_length=64)
+    note: str | None = Field(None, max_length=1000)
+    changes: dict | None = None
+
+
+def _suggestion(db: Session, user: models.User, pm: dict, sid: str) -> im.IntelligenceSuggestion:
+    s = db.get(im.IntelligenceSuggestion, sid)
+    if s is None or s.farm_id != user.farm_id or not suggestion_service.visible(user, pm, s):
+        raise HTTPException(status_code=404, detail="Suggestion not found")
+    return s
+
+
+@router.get("/suggestions")
+def list_suggestions(status: str | None = Query(default="open", pattern="^(open|accepted|rejected|expired|closed|all)$"),
+                     limit: int = Query(default=50, ge=1, le=200), db: Session = Depends(get_db),
+                     current_user: models.User = Depends(_USE)) -> dict:
+    pm = load_permission_map(db, current_user)
+    q = select(im.IntelligenceSuggestion).where(im.IntelligenceSuggestion.farm_id == current_user.farm_id)
+    if status != "all":
+        q = q.where(im.IntelligenceSuggestion.status == status)
+    rows = [s for s in db.scalars(q.order_by(im.IntelligenceSuggestion.created_at.desc()).limit(limit * 2))
+            if suggestion_service.visible(current_user, pm, s)][:limit]
+    return {"suggestions": [suggestion_service.serialize(s) for s in rows], "can_decide": _manager(pm),
+            "is_vet": current_user.role == suggestion_service.VET_ROLE, "generated_at": now().isoformat()}
+
+
+@router.get("/suggestions/{suggestion_id}")
+def get_suggestion(suggestion_id: str, db: Session = Depends(get_db), current_user: models.User = Depends(_USE)) -> dict:
+    pm = load_permission_map(db, current_user)
+    s = _suggestion(db, current_user, pm, suggestion_id)
+    return suggestion_service.serialize(s, suggestion_service.history(db, s))
+
+
+@router.post("/suggestions/refresh")
+def refresh_suggestions(db: Session = Depends(get_db), current_user: models.User = Depends(_USE)) -> dict:
+    pm = load_permission_map(db, current_user)
+    if not _manager(pm):
+        raise HTTPException(status_code=403, detail="Refreshing suggestions is the farm manager's (Origami Intelligence approve).")
+    out = suggestion_service.refresh(db, current_user.farm_id)
+    db.commit()
+    return out
+
+
+@router.post("/suggestions/{suggestion_id}/decision")
+def decide_suggestion(suggestion_id: str, body: DecisionIn, db: Session = Depends(get_db),
+                      current_user: models.User = Depends(_USE)) -> dict:
+    pm = load_permission_map(db, current_user)
+    _suggestion(db, current_user, pm, suggestion_id)
+    try:
+        out = suggestion_service.decide(db, current_user, pm, suggestion_id, action=body.action, expected_version=body.expected_version,
+                                        client_ref=body.client_ref, note=body.note, changes=body.changes)
+        db.commit()
+    except suggestion_service.SuggestionError as e:
+        db.rollback()
+        raise HTTPException(status_code=e.status, detail=str(e)) from None
+    except IntegrityError:
+        db.rollback()  # the same client_ref committed by a concurrent request in the meantime: answer with it
+        prior = db.scalar(select(im.IntelligenceSuggestionEvent).where(im.IntelligenceSuggestionEvent.farm_id == current_user.farm_id,
+                                                                     im.IntelligenceSuggestionEvent.client_ref == body.client_ref))
+        if prior is None:
+            raise
+        out = suggestion_service._replay(db, prior, suggestion_id, current_user)
+    return out

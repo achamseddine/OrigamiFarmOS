@@ -25,13 +25,15 @@ from sqlalchemy.orm import Session
 
 from app.domain import feed_models as fm
 from app.domain import health_models as hm
+from app.domain import lab_models as lb
 from app.domain import models
 from app.intelligence.evidence import Insight
 
 DERIVED = {"backtest", "milk_investigation"}
 FARM_QUERIES = {"sales", "feeding_events", "milk_records", "inventory_ledger"}  # a query over the farm's records, with optional subject ids
 BY_ID = {"animal": models.Animal, "health_case": hm.HealthCase, "feed_product": fm.FeedProduct, "feed_batch": fm.FeedBatch,
-         "feed_performance_alert": fm.FeedPerformanceAlert}
+         "feed_performance_alert": fm.FeedPerformanceAlert, "observation": models.Observation, "lab_sample": lb.LabSample,
+         "feed_lot": fm.FeedLot, "supplier": models.Supplier}
 SUBJECT_KEYS = {"animal_id": models.Animal, "feed_product_id": fm.FeedProduct}
 
 

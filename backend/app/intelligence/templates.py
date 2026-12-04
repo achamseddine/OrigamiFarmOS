@@ -57,6 +57,8 @@ TITLES: list[tuple[str, str]] = [
     (rf"(?P<n>{N}) % of the feed fed has a measured intake", "{n} % من العلف المقدَّم كميته المأكولة مقاسة"),
     (rf"(?P<n>{N}) feed price change\(s\) and supplier difference\(s\)", "{n} تغيّر في أسعار العلف وفروق بين الموردين"),
     (r"The mix fed to the herd changed", "تغيّرت الخلطة المقدَّمة للقطيع"),
+    (r"(?P<name>.+): early warning", "{name}: إنذار مبكر"),
+    (rf"Milk fell in (?P<n>{N}) animals together: one investigation", "انخفض الحليب عند {n} حيوانات معًا: تحقيق واحد"),
 ]
 
 SUMMARIES: list[tuple[str, str]] = [
@@ -107,6 +109,14 @@ SUMMARIES: list[tuple[str, str]] = [
      "الدفعات المشتراة في آخر {a} يومًا: آخر سعر لكل علف مقابل دفعته السابقة، وموردوه مقارنةً ببعضهم."),
     (rf"A new formula version was fed in the last (?P<a>{N}) days; set beside the herd's milk at the same time, as an association\.",
      "قُدِّمت نسخة تركيبة جديدة في آخر {a} يومًا؛ وُضعت بجانب حليب القطيع في الوقت نفسه، كارتباط لا كسبب."),
+    (rf"(?P<a>{N}) anomaly\(ies\) and (?P<b>{N}) observation\(s\) in the last (?P<c>{N}) days\. Not a diagnosis: the vet decides\.",
+     "{a} شذوذ و{b} ملاحظة في آخر {c} أيام. هذا ليس تشخيصًا: القرار للطبيب البيطري."),
+    (rf"(?P<a>{N}) finding\(s\) support the leading explanation and (?P<b>{N}) contradict it; (?P<c>{N}) animal\(s\) could not be judged\. "
+     r"An association in the records, not a proven cause\.",
+     "{a} معطى يدعم التفسير الأرجح و{b} يناقضه؛ {c} حيوان تعذّر الحكم عليها. ارتباط في السجلات، لا سبب مثبت."),
+    (rf"No explanation is shared by most of the animals whose milk fell; (?P<c>{N}) animal\(s\) could not be judged\. "
+     r"An association in the records, not a proven cause\.",
+     "لا يوجد تفسير مشترك بين معظم الحيوانات التي انخفض حليبها؛ {c} حيوان تعذّر الحكم عليها. ارتباط في السجلات، لا سبب مثبت."),
 ]
 
 _TITLES = [(re.compile(rf"^{p}$"), a) for p, a in TITLES]

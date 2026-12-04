@@ -35,6 +35,8 @@ from app.intelligence import llm
 from app.intelligence import milk as milk_intel
 from app.intelligence import claims as claims_check
 from app.intelligence import dairy as dairy_intel
+from app.intelligence import health as health_intel
+from app.intelligence import herd as herd_intel
 from app.intelligence.readonly import audit_only, read_only_session
 from app.intelligence.verify import verify
 from app.repositories.base import ensure_utc, now, write_audit_log
@@ -131,6 +133,10 @@ def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[lis
                 extra.append(f)
         if _can(perm_map, perms.ANIMAL_HEALTH):
             extra += health_facts(db, a)
+            if _can(perm_map, perms.MILK_PRODUCTION):
+                w = health_intel.cow_warning(db, a)  # B2: observation / anomaly / possible explanation / confirmed finding
+                if w is not None:
+                    out.append(w)
         if extra:
             out.append(ev.Insight(key=f"animal.{a.id}.context", domain="animal", subject={"type": "animal", "id": a.id},
                                   title=f"{a.name}: feed and health records", summary="What her records show besides milk.", facts=extra,
@@ -139,6 +145,8 @@ def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[lis
     if "milk" in topics and not routed["animals"]:
         if _can(perm_map, perms.MILK_PRODUCTION):
             out += milk_intel.herd_insights(db, farm_id)
+            if _can(perm_map, perms.FEED_NUTRITION):
+                out += herd_intel.investigation(db, farm_id)  # B3: one investigation when several animals fall together
         else:
             withheld.append("milk production")
     if "feed" in topics or "stock" in topics:

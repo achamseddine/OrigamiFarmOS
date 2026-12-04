@@ -75,5 +75,25 @@ def audit_only(session: Session, allowed: tuple[type, ...]) -> None:
     event.listen(session, "before_flush", _only_audit)
 
 
+@contextmanager
+def audit_scope(session: Session, allowed: tuple[type, ...]) -> Iterator[Session]:
+    """audit_only for a block: the same refusal while the block runs, lifted after it, so a session shared with other
+    work (a scheduler run) is not left restricted."""
+
+    def _only_audit(s: Session, flush_context, instances) -> None:  # noqa: ARG001
+        others = [type(o).__name__ for o in (*s.new, *s.dirty, *s.deleted) if not isinstance(o, allowed) or o in s.deleted]
+        if others:
+            raise ReadOnlyViolation(f"Origami Intelligence may only record its own suggestions and audit; refused: {', '.join(sorted(set(others)))}")
+
+    if session.new or session.dirty or session.deleted:
+        raise ReadOnlyViolation("Origami Intelligence starts its writes on a clean session; pending changes were refused.")
+    event.listen(session, "before_flush", _only_audit)
+    try:
+        yield session
+        session.flush()
+    finally:
+        event.remove(session, "before_flush", _only_audit)
+
+
 def is_read_only(session: Session) -> bool:
     return bool(session.info.get("read_only"))

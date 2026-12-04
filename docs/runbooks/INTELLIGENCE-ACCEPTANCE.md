@@ -72,6 +72,29 @@ marked passed.
 2. The release name and tag on GitHub must also match.
 3. The web sign-in screen must show the same commit as the APK.
 
+## D6. Suggestions (v0.8.31, Track B)
+Before and after these steps, note the cow's milk records, health cases, feed and stock: none may change.
+1. As the manager: Intelligence → Suggestions. Each suggestion shows the issue, the evidence, who decides,
+   what is expected and when it is looked at again.
+2. Accept a milk-drop check. The page must say nothing on the farm was changed and offer "Open: …". Open it:
+   it must be the ordinary screen, and nothing is recorded until the manager saves there.
+3. Modify one (the action, 3 days). Type 0 days: it must be refused before sending.
+4. Reject one with a reason. Read the records again: it must not come back the same week.
+5. A vet review: the manager's Accept and Reject must not work ("The vet decides"). Sign in as the vet and
+   accept it; open the health case from there.
+6. With the Wi-Fi off, accept one: it must say it is waiting to be sent. On another tablet, reject the same
+   suggestion online. When the first tablet reconnects, its decision must be refused and the suggestion
+   shown as rejected.
+7. Tap Accept twice quickly: one decision in its history.
+
+## D7. Early warnings and herd investigation (v0.8.31, Track B)
+1. A cow with a milk drop and a recorded observation (e.g. reduced appetite) in the last 7 days: her early
+   warning must show the observation, the anomaly and any possible explanation separately, and "Not a
+   diagnosis: the vet decides". No disease, medicine or dose may be named unless a vet recorded it.
+2. Several cows whose milk fell after a new mix or lot: one investigation per species, with the leading
+   explanation, the findings for and against, and "not a proven cause".
+3. Today's Priorities: each open vet review and herd finding once, not once per cow or per run.
+
 ## E. Questions on the tablet, in both languages
 Ask on the tablet on the farm's Wi-Fi, then with the Wi-Fi off:
 - "Why did <cow>'s milk drop?" and "ليش نزل حليب <cow>؟"

@@ -14,7 +14,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -61,3 +61,86 @@ class AiInteraction(Base):
     client_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# --- Suggestions (v0.8.31) ------------------------------------------------------------------------------------
+#
+# A suggestion is a proposal the farm's records support, written by deterministic rules (never by the language
+# model), for a person to decide on. It is not an operational record and nothing reads it as one: accepting it
+# hands the person to the ordinary workflow (a health case, a feeding change, a purchase order…) where the
+# change is made, authorised and audited as any other. The two tables below are the only ones the suggestion
+# service may write (an ORM guard enforces it); the decisions are its history.
+
+SUGGESTION_STATUSES = ("open", "accepted", "rejected", "expired", "closed")
+SUGGESTION_ROLES = ("manager", "vet", "worker", "nutritionist")
+SUGGESTION_OUTCOMES = ("improved", "not_improved", "workflow_followed", "workflow_not_followed", "unknown")
+
+
+class IntelligenceSuggestion(Base):
+    __tablename__ = "intelligence_suggestions"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'accepted', 'rejected', 'expired', 'closed')", name="ck_intelligence_suggestions_status"),
+        CheckConstraint("responsible_role IN ('manager', 'vet', 'worker', 'nutritionist')", name="ck_intelligence_suggestions_role"),
+        CheckConstraint("version >= 1", name="ck_intelligence_suggestions_version"),
+        Index("uq_intelligence_suggestions_fingerprint", "farm_id", "fingerprint", unique=True),
+        Index("ix_intelligence_suggestions_farm_status", "farm_id", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    # kind + subject + the window it was read from: the same finding read again is the same suggestion.
+    fingerprint: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(40))
+    source_key: Mapped[str] = mapped_column(String(80))
+    subject_type: Mapped[str] = mapped_column(String(30))
+    subject_id: Mapped[str] = mapped_column(String(36))
+    subject_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    issue: Mapped[str] = mapped_column(Text)
+    proposed_action: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)
+    sources: Mapped[list] = mapped_column(JSON, default=list)
+    assumptions: Mapped[list] = mapped_column(JSON, default=list)
+    uncertainty: Mapped[dict] = mapped_column(JSON, default=dict)
+    impact: Mapped[dict] = mapped_column(JSON, default=dict)
+    responsible_role: Mapped[str] = mapped_column(String(20), default="manager")
+    requires_vet: Mapped[bool] = mapped_column(Boolean, default=False)
+    expected_outcome: Mapped[str] = mapped_column(Text)
+    follow_up_days: Mapped[int] = mapped_column(Integer, default=7)
+    # The ordinary workflow that makes the change: {route, entity_type, entity_id, label, prefill}.
+    workflow: Mapped[dict] = mapped_column(JSON, default=dict)
+    # What is measured at follow-up: {metric, subject, value at creation, target}.
+    baseline: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    generated_by: Mapped[str] = mapped_column(String(40), default="rules")
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    outcome_detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class IntelligenceSuggestionEvent(Base):
+    """One line of a suggestion's history: created, refreshed, modified, accepted, rejected, expired, measured."""
+
+    __tablename__ = "intelligence_suggestion_events"
+    __table_args__ = (
+        Index("ix_intelligence_suggestion_events_suggestion", "suggestion_id", "created_at"),
+        # A decision sent twice (a double tap, an offline replay) is one decision.
+        Index("uq_intelligence_suggestion_events_client_ref", "farm_id", "client_ref", unique=True,
+              sqlite_where=text("client_ref IS NOT NULL"), postgresql_where=text("client_ref IS NOT NULL")),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    suggestion_id: Mapped[str] = mapped_column(String(36), ForeignKey("intelligence_suggestions.id"))
+    event: Mapped[str] = mapped_column(String(20))
+    actor_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # None: the rules (generation, follow-up)
+    version: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)
+    client_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -62,6 +62,9 @@ class SnapshotApi extends ApiClient {
   /// Reads the "server" refuses: path → the refusal.
   final Map<String, ApiException> refusedReads = {};
 
+  /// Writes the "server" refuses: path → the refusal (a 409 when a suggestion changed since it was read).
+  final Map<String, ApiException> refusedWrites = {};
+
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
     reads.add((path, query));
@@ -97,6 +100,11 @@ class SnapshotApi extends ApiClient {
   @override
   Future<dynamic> send(String method, String path, {Object? body, Map<String, dynamic>? query, String? idempotencyKey}) async {
     if (method == 'GET') return get(path, query: query);
+    final refused = refusedWrites[path];
+    if (refused != null && !offline) {
+      writes.add(('REFUSED $method', path, body));
+      throw refused;
+    }
     final overlap = feedingOverlaps[path], duplicate = possibleDuplicates[path];
     final refusal = overlap != null
         ? ApiException(409, '$kPossibleDuplicate $overlap',
