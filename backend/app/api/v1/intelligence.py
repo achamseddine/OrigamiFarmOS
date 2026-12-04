@@ -3,7 +3,8 @@
 Every number comes from a deterministic service (see app/intelligence); a
 language model, when one is configured, only words them and its text is
 checked against the evidence before anyone sees it. Nothing here writes a
-farm record: no feeding, treatment, order, milk release or money.
+farm record: no feeding, treatment, order, milk release or money. Every read
+runs in a session the database itself keeps read-only (intelligence/readonly.py).
 
     GET  /intelligence/status                 the model, if any, and whether it answers
     GET  /intelligence/insights               the manager's workspace (AI approve)
@@ -30,6 +31,7 @@ from app.intelligence import ask as ask_svc
 from app.intelligence import feed as feed_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
+from app.intelligence.readonly import read_only_session
 from app.repositories.base import now
 from app.services import command_center_service, signals_service
 
@@ -72,19 +74,20 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
     if not _manager(pm):
         raise HTTPException(status_code=403, detail="The intelligence workspace is for the farm manager (Origami Intelligence approve).")
     items, withheld = [], []
-    if _can(pm, perms.MILK_PRODUCTION):
-        items += [i.to_dict() for i in milk_intel.herd_insights(db, current_user.farm_id)]
-    else:
-        withheld.append(perms.MILK_PRODUCTION)
-    if _can(pm, perms.FEED_NUTRITION):
-        items += [i.to_dict() for i in feed_intel.insights(db, current_user.farm_id)]
-    else:
-        withheld.append(perms.FEED_NUTRITION)
-    modules = {m for m, r in pm.items() if r.get(perms.VIEW)}
-    # Measured outcomes: an action's item is "resolved" only when it is no longer among the open signals now.
-    signals = signals_service.collect_signals(db, current_user.farm_id) + signals_service.open_task_signals(db, current_user.farm_id)
-    current = {f"{s.source_type}:{s.source_id}" for s in signals_service.visible_to(signals, pm)}
-    outcomes = command_center_service.history(db, current_user.farm_id, current, days=days, visible_modules=modules)
+    with read_only_session(db.get_bind()) as ro:
+        if _can(pm, perms.MILK_PRODUCTION):
+            items += [i.to_dict() for i in milk_intel.herd_insights(ro, current_user.farm_id)]
+        else:
+            withheld.append(perms.MILK_PRODUCTION)
+        if _can(pm, perms.FEED_NUTRITION):
+            items += [i.to_dict() for i in feed_intel.insights(ro, current_user.farm_id)]
+        else:
+            withheld.append(perms.FEED_NUTRITION)
+        modules = {m for m, r in pm.items() if r.get(perms.VIEW)}
+        # Measured outcomes: an action's item is "resolved" only when it is no longer among the open signals now.
+        signals = signals_service.collect_signals(ro, current_user.farm_id) + signals_service.open_task_signals(ro, current_user.farm_id)
+        current = {f"{s.source_type}:{s.source_id}" for s in signals_service.visible_to(signals, pm)}
+        outcomes = command_center_service.history(ro, current_user.farm_id, current, days=days, visible_modules=modules)
     return {**_envelope(items, True), "withheld_modules": withheld, "outcomes": outcomes,
             "model": llm.provider().status()}
 
@@ -92,13 +95,15 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
 @router.get("/context/milk")
 def milk_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.MILK_PRODUCTION))) -> dict:
     pm = load_permission_map(db, current_user)
-    return _envelope([i.to_dict() for i in milk_intel.herd_insights(db, current_user.farm_id)], _manager(pm))
+    with read_only_session(db.get_bind()) as ro:
+        return _envelope([i.to_dict() for i in milk_intel.herd_insights(ro, current_user.farm_id)], _manager(pm))
 
 
 @router.get("/context/feed")
 def feed_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.FEED_NUTRITION))) -> dict:
     pm = load_permission_map(db, current_user)
-    return _envelope([i.to_dict() for i in feed_intel.insights(db, current_user.farm_id)], _manager(pm))
+    with read_only_session(db.get_bind()) as ro:
+        return _envelope([i.to_dict() for i in feed_intel.insights(ro, current_user.farm_id)], _manager(pm))
 
 
 @router.get("/context/animal/{animal_id}")
@@ -108,9 +113,10 @@ def animal_context(animal_id: str, db: Session = Depends(get_db),
     if animal is None or animal.farm_id != current_user.farm_id:
         raise HTTPException(status_code=404, detail="Animal not found")
     pm = load_permission_map(db, current_user)
-    routed = {"topics": [], "animals": [animal], "treatment": False}
-    found, withheld = ask_svc.gather(db, current_user.farm_id, pm, routed)
-    return {**_envelope([i.to_dict() for i in found], _manager(pm)), "withheld": withheld}
+    with read_only_session(db.get_bind()) as ro:
+        routed = {"topics": [], "animals": [ro.get(models.Animal, animal_id)], "treatment": False}
+        found, withheld = ask_svc.gather(ro, current_user.farm_id, pm, routed)
+        return {**_envelope([i.to_dict() for i in found], _manager(pm)), "withheld": withheld}
 
 
 class AskIn(BaseModel):

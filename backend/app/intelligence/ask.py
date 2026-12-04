@@ -33,9 +33,11 @@ from app.intelligence import evidence as ev
 from app.intelligence import feed as feed_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
+from app.intelligence.readonly import audit_only, read_only_session
 from app.repositories.base import ensure_utc, now, write_audit_log
 
 MAX_QUESTION = 500
+AUDIT_TYPES = (im.AiInteraction, models.AuditLog)
 _AR = re.compile(r"[؀-ۿ]")
 
 TOPICS = {
@@ -253,9 +255,13 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
         if same is not None:
             return same, False
     lang = language_of(question, language)
-    routed = route(db, user.farm_id, question, context_type, context_id)
-    insights, withheld = gather(db, user.farm_id, perm_map, routed)
-    dicts = [i.to_dict() for i in insights]
+    # Routing and evidence are read in a session that cannot write (readonly.py); only the question's own audit row is written below.
+    with read_only_session(db.get_bind()) as ro:
+        routed = route(ro, user.farm_id, question, context_type, context_id)
+        insights, withheld = gather(ro, user.farm_id, perm_map, routed)
+        dicts = [i.to_dict() for i in insights]
+        routed = {**routed, "animals": [a.id for a in routed["animals"]]}
+    audit_only(db, AUDIT_TYPES)
     answer = evidence_answer(dicts, lang, withheld)
     status = "evidence_only"
     if routed["treatment"]:
@@ -263,7 +269,7 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
         status = "refused"
     p = llm.provider()
     row = im.AiInteraction(farm_id=user.farm_id, user_id=user.id, question=question, language=lang, context_type=context_type,
-                           context_id=context_id, intents={"topics": routed["topics"], "animals": [a.id for a in routed["animals"]],
+                           context_id=context_id, intents={"topics": routed["topics"], "animals": routed["animals"],
                                                            "treatment": routed["treatment"], "withheld": withheld},
                            evidence=dicts, evidence_answer=answer, status=status, provider=p.name, model=p.model,
                            validation={}, client_ref=client_ref)
@@ -279,6 +285,7 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
 def explain(session_factory: sessionmaker, interaction_id: str) -> None:
     """The model's narrative, in the background; never raises."""
     db = session_factory()
+    audit_only(db, AUDIT_TYPES)  # the model's text is stored on its question; nothing else can be written here
     try:
         row = db.get(im.AiInteraction, interaction_id)
         if row is None or row.status != "explaining":
