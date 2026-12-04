@@ -59,6 +59,14 @@ def _maintenance_due_scan(db: Session, farm_id: str) -> dict:
     return mnt.scan_due(db, farm_id)
 
 
+def _intelligence_cycle(db: Session, farm_id: str) -> dict:
+    """v0.8.31 B4: fixed rules, no language model. Measures the accepted suggestions due for follow-up, then stores
+    what the records support now; writes only suggestion rows, their history, audit and events."""
+    from app.services import suggestion_service
+
+    return suggestion_service.cycle(db, farm_id)
+
+
 # job code -> (cadence, runner)
 JOBS: dict[str, tuple[timedelta, callable]] = {
     "feed_performance_cycle": (timedelta(hours=24), _feed_performance_cycle),
@@ -66,6 +74,7 @@ JOBS: dict[str, tuple[timedelta, callable]] = {
     "emergency_reassessment_check": (timedelta(minutes=15), _emergency_reassessment_check),
     # Package 9: calendar maintenance becomes due with time, not with a reading.
     "maintenance_due_scan": (timedelta(hours=24), _maintenance_due_scan),
+    "intelligence_cycle": (timedelta(hours=6), _intelligence_cycle),
 }
 
 

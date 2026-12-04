@@ -658,6 +658,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/context/health:
+    get:
+      tags:
+      - intelligence
+      summary: Health Context
+      description: Early warnings (B2) and, with feed access, the herd investigation (B3). Never a diagnosis,
+        medicine or dose.
+      operationId: health_context_api_v1_intelligence_context_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Health Context Api V1 Intelligence Context Health Get
+      security:
+      - HTTPBearer: []
   /api/v1/intelligence/context/milk:
     get:
       tags:
@@ -882,6 +901,133 @@ paths:
                 type: object
                 additionalProperties: true
                 title: Response Get Answer Api V1 Intelligence Ask  Interaction Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/suggestions:
+    get:
+      tags:
+      - intelligence
+      summary: List Suggestions
+      operationId: list_suggestions_api_v1_intelligence_suggestions_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(open|accepted|rejected|expired|closed|all)$
+          - type: 'null'
+          default: open
+          title: Status
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response List Suggestions Api V1 Intelligence Suggestions Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/suggestions/{suggestion_id}:
+    get:
+      tags:
+      - intelligence
+      summary: Get Suggestion
+      operationId: get_suggestion_api_v1_intelligence_suggestions__suggestion_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: suggestion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Suggestion Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Suggestion Api V1 Intelligence Suggestions  Suggestion Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/suggestions/refresh:
+    post:
+      tags:
+      - intelligence
+      summary: Refresh Suggestions
+      operationId: refresh_suggestions_api_v1_intelligence_suggestions_refresh_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Refresh Suggestions Api V1 Intelligence Suggestions Refresh Post
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/suggestions/{suggestion_id}/decision:
+    post:
+      tags:
+      - intelligence
+      summary: Decide Suggestion
+      operationId: decide_suggestion_api_v1_intelligence_suggestions__suggestion_id__decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: suggestion_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Suggestion Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionIn'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Decide Suggestion Api V1 Intelligence Suggestions  Suggestion Id  Decision
+                  Post
         '422':
           description: Validation Error
           content:
@@ -19982,6 +20128,40 @@ components:
       - unit
       - recorded_at
       title: DailyHarvestOut
+    DecisionIn:
+      properties:
+        action:
+          type: string
+          pattern: ^(accept|reject|modify)$
+          title: Action
+        expected_version:
+          type: integer
+          minimum: 1.0
+          title: Expected Version
+        client_ref:
+          anyOf:
+          - type: string
+            maxLength: 64
+            minLength: 8
+          - type: 'null'
+          title: Client Ref
+        note:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Note
+        changes:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Changes
+      type: object
+      required:
+      - action
+      - expected_version
+      title: DecisionIn
     DiagnosisIn:
       properties:
         diagnosis_code:

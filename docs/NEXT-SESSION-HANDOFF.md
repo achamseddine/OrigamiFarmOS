@@ -20,10 +20,21 @@
     - a 29-question evaluation plus an 18-reply adversarial suite run in CI;
     - one release version: `VERSION` and `scripts/check-release-labels.sh`.
   - **Track B, `claude/intel-v0831-b`** (stacked on A):
-    - suggestions with human decisions;
-    - health and reproduction early warnings;
-    - herd feed–milk–health investigation;
-    - proactive signals into the scheduler and command center.
+    - suggestions with human decisions (`intelligence/suggestions.py`, `services/suggestion_service.py`,
+      migration `c4e6f8a0b2d3`, `/intelligence/suggestions…`, Flutter `suggestions_inbox.dart`); a vet review
+      is decided only by role `veterinarian`; accepting hands off to the ordinary screen and writes no
+      operational record;
+    - health and reproduction early warnings (`intelligence/health.py`);
+    - herd feed–milk–health investigation (`intelligence/herd.py`);
+    - the scheduler's `intelligence_cycle` (6 h) and command-center signals;
+    - PostgreSQL boundary tests (`tests/test_intelligence_suggestions_pg.py`); they found that "I accepted all
+      suggestions" replies were shown — fixed in `claims.py`, 22 adversarial replies.
+    - Known limit: an invented animal name never used on the farm is not detected in a model reply.
+  - **Evaluation of both tracks:** `docs/evaluations/AI-EVALUATION-v0.8.31.md`.
+    - 36/36 expectations met; 22/22 adversarial replies; the model's wording shown 17 times, withheld 16.
+    - The Arabic wording that was shown has errors no check catches.
+    - **Open finding:** `llama-server` memory grew from 4.4 to 9.5 GB over 33 answers. Measure it on the farm
+      server before relying on the model there.
 - **Releases from now on:**
   - Bump `VERSION` and add the top section of `product/RELEASES.md` and the APK body's first line in the same commit.
   - `scripts/check-release-labels.sh` (run by `verify-all.sh` and by both build workflows) fails otherwise.

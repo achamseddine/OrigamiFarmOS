@@ -15,6 +15,7 @@ import 'ask_screen.dart';
 import 'dairy_scenario_screen.dart';
 import 'insight_card.dart';
 import 'intelligence_panel.dart';
+import 'suggestions_inbox.dart';
 
 /// Origami Intelligence: Ask Origami for everyone it is granted to; for the
 /// farm manager, the findings of the farm's records, most urgent first, each
@@ -45,6 +46,7 @@ class _IntelligenceScreenState extends State<IntelligenceScreen> {
     final access = context.watch<AccessProvider>();
     final p = context.watch<IntelligenceProvider>();
     final manager = _manager(access);
+    final vet = access.access.role == 'veterinarian';
     // The rights arrive after the page opens: the workspace is asked for once they say manager.
     if (manager && !_askedWorkspace) {
       _askedWorkspace = true;
@@ -84,6 +86,11 @@ class _IntelligenceScreenState extends State<IntelligenceScreen> {
                         : context.t('aiNoModel'),
                 child: const AskOrigamiScreen(embedded: true),
               ),
+              // Suggestions: the manager sees all; the vet the veterinary ones (the server decides who sees what).
+              if (manager || vet) ...[
+                const SizedBox(height: FarmSpacing.md),
+                SectionCard(title: context.t('sgTitle'), child: const SuggestionsInbox()),
+              ],
               if (manager) ...[
                 const SizedBox(height: FarmSpacing.md),
                 // Tools that read the records (a what-if) or set how they are judged (the milking schedule):

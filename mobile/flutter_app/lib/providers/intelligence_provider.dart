@@ -133,6 +133,64 @@ class IntelligenceProvider extends ChangeNotifier {
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  // ---------------------------------------------------------------- suggestions (v0.8.31)
+  // Drafts the server makes by fixed rules from the records. A person reviews, modifies, rejects or
+  // accepts; accepting records the decision and hands back the usual screen to open. Nothing on the
+  // farm changes here: the change, if any, is made in that screen, checked and audited as always.
+
+  List<Map<String, dynamic>> suggestions = const [];
+  bool canDecide = false;
+  bool isVet = false;
+  String? suggestionsError;
+
+  /// The open suggestions (kept for offline: shown with what was last downloaded).
+  Future<void> loadSuggestions() async {
+    try {
+      final raw = await _api.get('/intelligence/suggestions', query: {'status': 'open'});
+      // An older server (or nothing cached yet) answers with something else: no suggestions, no panel.
+      final body = raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+      suggestions = [for (final s in (body['suggestions'] as List? ?? const [])) Map<String, dynamic>.from(s as Map)];
+      canDecide = body['can_decide'] == true;
+      isVet = body['is_vet'] == true;
+      suggestionsError = null;
+    } on ApiException catch (e) {
+      suggestionsError = e.message;
+    }
+    notifyListeners();
+  }
+
+  /// accept | reject | modify, with the version the person saw. Offline it waits in the outbox with its
+  /// `client_ref`: sent twice it is one decision, and if the suggestion changed meanwhile the server
+  /// refuses it (409) and the person decides again.
+  Future<Map<String, dynamic>> decide(Map<String, dynamic> s, String action, {String? note, Map<String, dynamic>? changes}) async {
+    final ref = 'sg-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 30)}';
+    final body = await _api.post('/intelligence/suggestions/${s['id']}/decision', body: {
+      'action': action,
+      'expected_version': s['version'],
+      'client_ref': ref,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      'changes': ?changes,
+    });
+    final out = Map<String, dynamic>.from(body as Map);
+    if (out['queued'] != true) {
+      final updated = out['suggestion'] is Map ? Map<String, dynamic>.from(out['suggestion'] as Map) : null;
+      suggestions = [
+        for (final x in suggestions)
+          if (x['id'] != s['id']) x else if (updated != null && updated['status'] == 'open') updated,
+      ];
+      notifyListeners();
+    }
+    return out;
+  }
+
+  /// Reads the records again for new suggestions (the manager's; the server also does it on its schedule).
+  Future<Map<String, dynamic>> refreshSuggestions() async {
+    if (!online) throw ApiException(0, 'offline');
+    final body = Map<String, dynamic>.from(await _api.postNow('/intelligence/suggestions/refresh') as Map);
+    await loadSuggestions();
+    return body;
+  }
+
   /// The same question again, until the model's wording is in (or refused).
   Future<Map<String, dynamic>> poll(String id) async =>
       Map<String, dynamic>.from(await _api.get('/intelligence/ask/$id') as Map);

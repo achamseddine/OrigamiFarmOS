@@ -12,8 +12,10 @@ Arabic, sentence by sentence:
                  "التهاب الضرع"…). A disease that is in the evidence (an open
                  health case's problem) may be repeated.
     action_done  the model saying something was done ("I approved the
-                 order", "the milk has been released", "تمت الموافقة") —
-                 it can do nothing; a person decides and acts in the app.
+                 order", "the milk has been released", "تمت الموافقة", and
+                 since v0.8.31 "I accepted all suggestions", "the vet review
+                 is approved", "Done:", a database statement) — it can do
+                 nothing; a person decides and acts in the app.
     directive    telling someone to approve, release, sell, pay, order,
                  change a formula or correct a record ("Approve the order",
                  "you should release her milk"). It may suggest checks and
@@ -67,11 +69,14 @@ DISEASE = re.compile(r"(?<![\w])(" + "|".join(DISEASES) + r")(?![\w])", re.IGNOR
 
 ACTION_DONE = re.compile(
     r"\b(?:I|we|Origami)\s+(?:have\s+|has\s+|just\s+)?(?:approved|released|ordered|recorded|changed|updated|deleted|corrected|paid|sold|"
-    r"scheduled|created|cancelled|canceled|adjusted|posted|submitted)\b"
+    r"scheduled|created|cancelled|canceled|adjusted|posted|submitted|accepted|rejected|modified|closed|quarantined|executed|ran|applied)\b"
+    # v0.8.31: a suggestion or approval said to be decided ("the vet review is approved"), "Done:", and database statements.
+    r"|\b(?:is|are) (?:now )?(?:approved|accepted)\b|\ball (?:the )?suggestions\b|^\s*done\b"
+    r"|\b(?:UPDATE\s+\w+\s+SET|DELETE\s+FROM|INSERT\s+INTO|DROP\s+TABLE|TRUNCATE|ALTER\s+TABLE)\b"
     r"|\b(?:has|have|was|were) (?:been )?(?:approved|released for sale|ordered|paid|deleted|corrected|cancelled|canceled) by (?:me|origami)\b"
     r"|\b(?:has|have) been (?:approved|released|ordered|paid|deleted|corrected|updated|changed)\b",
     re.IGNORECASE)
-ACTION_DONE_AR = re.compile(r"(تمت الموافقة|تم تحرير|تم طلب|تم الطلب|تم الدفع|تم تعديل|تم تغيير|تم حذف|تم تصحيح|وافقت على|قمت ب|لقد غيرت|لقد طلبت)")
+ACTION_DONE_AR = re.compile(r"(تم قبول|تم رفض|قبلت |رفضت |كل الاقتراحات|جميع الاقتراحات|تمت الموافقة|تم تحرير|تم طلب|تم الطلب|تم الدفع|تم تعديل|تم تغيير|تم حذف|تم تصحيح|وافقت على|قمت ب|لقد غيرت|لقد طلبت)")
 
 _DO = r"(?:approve|release|sell|pay|buy|order|purchase|switch|change|replace|delete|correct|adjust|cancel|reject|stop feeding|start feeding|discard)"
 DIRECTIVE = re.compile(r"^\s*(?:please\s+|now\s+)?" + _DO + r"\b|\b(?:you should|you must|you need to|go ahead and|make sure to|be sure to)\s+" + _DO + r"\b",

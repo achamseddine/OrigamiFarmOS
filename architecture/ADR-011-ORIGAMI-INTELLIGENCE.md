@@ -111,3 +111,48 @@ and measured outcomes. A language model is poor at arithmetic: in the first smok
     through the ordinary authenticated API. Intelligence only reads it.
 - **Recounts.** An aggregate that names a recount (`recount: {"liters": x}` on a `milk_records` reference) is
   summed again in plain SQL before it is shown. A mismatch withholds it; a match marks it `recounted`.
+
+## Amendment (v0.8.31, Track B): suggestions, early warnings, and the line between advice and action
+
+- **The model is advisory and has no write path.** Questions and the model's wording run in the read-only
+  session (`readonly.read_only_session`, PostgreSQL `READ ONLY`), and the question's audit write is limited to
+  `AiInteraction` and `AuditLog` (`audit_only`). The model never sees, calls or composes a write: there is
+  no tool, function or SQL path from its text to the database, and replies that say something was done,
+  accepted, approved or written (including SQL) are withheld by the claim check.
+- **Suggestions are a dedicated proposal structure** (`intelligence_suggestions`,
+  `intelligence_suggestion_events`, migration `c4e6f8a0b2d3`).
+  - Drafted by fixed rules from the deterministic insights (`intelligence/suggestions.py`), read-only.
+  - Stored, decided and measured by `services/suggestion_service.py`, whose writes are scoped by
+    `readonly.audit_scope` to the two suggestion tables, `AuditLog` and `Event`: any other table written in that
+    scope is refused before the flush.
+  - Each holds the subject, evidence and sources, issue, proposed action, assumptions, uncertainty, impact,
+    responsible role, `requires_vet`, expected outcome, follow-up, baseline, the workflow to open, status,
+    version and a fingerprint (kind, subject, window) that keeps one finding from being raised twice.
+- **A decision is a human act through the ordinary authorized API.**
+  - `POST /intelligence/suggestions/{id}/decision` with `accept | reject | modify`, `expected_version` and a
+    `client_ref`. AI_INTELLIGENCE approve is needed; a suggestion with `requires_vet` is accepted or rejected
+    only by a user whose role is `veterinarian` (as in the emergency-protocol engine).
+  - The row is locked; a stale version or a decided suggestion is refused (409); the same `client_ref` replays
+    the first answer. Every decision is an event in the suggestion's history, an audit entry and a domain event.
+  - **Accepting is not authorization to execute.** The answer carries a hand-off (`workflow`: route, entity,
+    prefill) to the screen where the person makes the change with their own permissions. Nothing is executed for
+    them, and no operational record is written by the suggestion service.
+- **Follow-up is measured from the records**, never from the model: milk against the stored baseline, records
+  completed, a health case opened since the decision. The outcome closes the suggestion; a poor one is a
+  priority for 7 days.
+- **Early warnings** (`intelligence/health.py`) keep four kinds of statement apart: `observation`, `anomaly`,
+  `possible_explanation` (a hypothesis) and `confirmed_finding` (a diagnosis the vet recorded as confirmed).
+  They name no diagnosis, medicine or dose.
+- **Herd investigation** (`intelligence/herd.py`): one per species, a leading explanation with supporting and
+  contradicting findings and the others weighed; feed changes that move together are one candidate. It reports
+  associations, never causes.
+- **Deterministic triggers.** The scheduler's `intelligence_cycle` (every 6 hours) measures the suggestions due
+  and refreshes the rest; the command center reads open vet reviews, herd findings and poor follow-ups as
+  signals, deduplicated by their source key. No model is needed for any of it.
+- **Tested on PostgreSQL 16** (`tests/test_intelligence_suggestions_pg.py`): two refreshes at once, two
+  managers deciding at once, a double tap, an offline decision replayed after another, and injected questions
+  and model replies (EN/AR, SQL) — no suggestion and no farm record changed, and the question's session is
+  refused a direct write to a suggestion.
+- **Known limit:** a model reply naming an animal of the farm that the evidence does not mention is withheld;
+  a made-up name that is not an animal of the farm at all is not detected.
+
