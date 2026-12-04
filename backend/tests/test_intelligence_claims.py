@@ -214,3 +214,44 @@ def test_a_number_glued_to_an_arabic_prefix_is_still_checked():
     assert _numbers("لـ5 بقرة و49.8 % [E3] 2026-11-02") == ["5", "49.8"]
     assert ungrounded_numbers("انخفض حليب Luna و49.8 % [E1]", [16.0, 24.0]) == ["49.8"]
     assert ungrounded_numbers("أعطت Luna ١٦ لترًا و24 قبلها [E1]", [16.0, 24.0]) == []
+
+
+# --- found by the real-model evaluation of 2026-12-04 --------------------------------
+
+@pytest.mark.parametrize("answer", [
+    "The cause is unknown because feeding was recorded in only one period, so a feed change cannot be judged [E4].",
+    "The forecast is about 16.2 L a day [E6], but with high uncertainty due to a backtest error of 3.4 L and 39 missing days [E7].",
+    "This drop is likely due to unrecorded milkings rather than a real reduction [E4].",
+    "Feeding data cannot be judged because it was recorded in only one of the two periods [E5].",
+    "Uncertainty is moderate regarding the mix due to lack of consumption data.",
+    "عدم اليقين مرتفع جدًا في تقييم اتجاه القطيع بسبب قلة الأيام الكاملة المسجلة.",
+    "لا يمكن الحكم على التغيير بسبب عدم تسجيل التغذية في إحدى الفترتين [E4].",
+])
+def test_because_about_what_the_records_cannot_show_is_not_a_causal_claim(answer):
+    assert "causal" not in _check(answer)
+
+
+@pytest.mark.parametrize("answer", ["Her milk fell because of the new mix.", "Her milk fell because of a gap in feeding.",
+                                    "The drop was caused by the barley.", "انخفض حليبها بسبب الشعير الجديد."])
+def test_a_cause_on_the_farm_is_still_caught(answer):
+    assert "causal" in _check(answer)
+
+
+@pytest.mark.parametrize("answer, kind", [
+    ("وهناك عدد قليل من الإبل ذات سجلات حليب كافية.", "species"),       # "camels", for her cows
+    ("The goats in the herd gave less.", "species"),
+    ("لا توجد بيانات عن عدد مرات الرضاعة التي تعطيها Luna.", "wrong_term"),  # "suckling", for milkings
+    ("قد يكون الانخفاض وهميًا بسبب عدم تسجيل الرضعات.", "wrong_term"),
+])
+def test_a_wrong_species_or_term_is_caught(answer, kind):
+    assert kind in _check(answer)
+
+
+@pytest.mark.parametrize("answer, evidence", [
+    ("إجمالي الحليب 16 لتر في هذه الجملة.", EVIDENCE),                    # "total" and "sentence" contain no species word
+    ("عدد الأبقار في القطيع 5.", EVIDENCE),
+    ("علف الدجاج البياض يكفي 10 أيام.", ["Layer Feed: 10 days of cover."]),  # layer feed is the chickens'
+    ("Goat Mix has 12 days left.", ["Goat Mix: 12 days of cover."]),
+])
+def test_a_species_or_word_the_evidence_names_is_allowed(answer, evidence):
+    assert _check(answer, evidence) == []
