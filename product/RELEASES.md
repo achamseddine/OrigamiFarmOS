@@ -53,6 +53,11 @@ evaluated).
 **No migration.** Existing releases and farm data are untouched. Pre-release: not production-ready. Not tested
 on a physical tablet or a real farm.
 
+**Build labels.** The first builds of this release, from merge commit `4671cc1`, were published as
+`tablet-v0.8.29-build-123` and `web-v0.8.29-build-52`: the version is written in the build workflows, and it was
+not bumped in that merge. They contain v0.8.30. They are kept, unchanged, for rollback. Builds from the next
+merge onwards carry `tablet-v0.8.30-build-*` and `web-v0.8.30-build-*`.
+
 ## v0.8.29 (2026-12-03) — Origami Intelligence: Ask Origami and explained insights, on a free local model
 
 - **Ask Origami (EN/AR), tablet and web.**
