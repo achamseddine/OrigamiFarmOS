@@ -10,7 +10,9 @@ import '../../core/widgets/status_pill.dart';
 import '../../domain/entities/access.dart';
 import '../../providers/access_provider.dart';
 import '../../providers/intelligence_provider.dart';
+import '../production/milking_schedule_screen.dart';
 import 'ask_screen.dart';
+import 'dairy_scenario_screen.dart';
 import 'insight_card.dart';
 import 'intelligence_panel.dart';
 
@@ -83,6 +85,23 @@ class _IntelligenceScreenState extends State<IntelligenceScreen> {
                 child: const AskOrigamiScreen(embedded: true),
               ),
               if (manager) ...[
+                const SizedBox(height: FarmSpacing.md),
+                // Tools that read the records (a what-if) or set how they are judged (the milking schedule):
+                // neither writes a farm record; the schedule is the manager's own, audited setting.
+                Wrap(spacing: FarmSpacing.sm, runSpacing: FarmSpacing.sm, children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('ai-open-scenario'),
+                    icon: const Icon(Icons.calculate_outlined, size: 18),
+                    label: Text(context.t('scnOpen')),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DairyScenarioScreen())),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('ai-open-schedule'),
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(context.t('msOpen')),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MilkingScheduleScreen())),
+                  ),
+                ]),
                 const SizedBox(height: FarmSpacing.md),
                 SectionCard(
                   title: context.t('aiTitle'),

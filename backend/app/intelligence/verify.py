@@ -7,14 +7,20 @@ database (read-only). A fact whose record cannot be found, or belongs to
 another farm, is withheld and the insight says so; it is never shown as
 evidence.
 
-    verified  "records"  every cited record exists in the farm
+    verified  "recounted" a cited aggregate was worked out again here, by a
+                         plain query of its own, and matched (v0.8.31): the
+                         litres of the milk records of those days. A figure
+                         that does not match its recount is withheld.
+              "records"  every cited record exists in the farm
               "derived"  computed from records already checked elsewhere
                          (a backtest, the milk investigation's path)
               "none"     cites nothing (a count of what is missing, a rule)
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import date
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain import feed_models as fm
@@ -58,6 +64,33 @@ def problems(look: _Lookup, ref: dict) -> list[str]:
     return [f"unknown record type {t!r}"]
 
 
+RECOUNT_TOLERANCE_L = 0.06  # the fact states litres to 0.1
+
+
+def recount_problems(db: Session, farm_id: str, ref: dict) -> tuple[list[str], bool]:
+    """(problems, recounted): an aggregate's own figure checked by a query independent of the service that made it."""
+    rc = ref.get("recount")
+    if not rc:
+        return [], False
+    if ref.get("type") == "milk_records" and "liters" in rc and ref.get("from") and ref.get("to"):
+        from app.services import farm_time
+
+        tz = farm_time.farm_tz(db, farm_id)
+        lo, _ = farm_time.day_bounds(tz, date.fromisoformat(ref["from"]))
+        _, hi = farm_time.day_bounds(tz, date.fromisoformat(ref["to"]))
+        q = (select(func.coalesce(func.sum(models.MilkRecord.liters), 0.0)).join(models.Animal, models.Animal.id == models.MilkRecord.animal_id)
+             .where(models.Animal.farm_id == farm_id, models.MilkRecord.recorded_at >= lo, models.MilkRecord.recorded_at < hi))
+        if ref.get("species"):
+            q = q.where(models.Animal.species == ref["species"])
+        if ref.get("animal_id"):
+            q = q.where(models.MilkRecord.animal_id == ref["animal_id"])
+        actual = float(db.scalar(q) or 0.0)
+        if abs(actual - float(rc["liters"])) > RECOUNT_TOLERANCE_L:
+            return [f"milk records {ref['from']} to {ref['to']}: {rc['liters']} L stated, {actual:.1f} L on record"], True
+        return [], True
+    return [f"no recount for {ref.get('type')} {sorted(rc)}"], False
+
+
 def verify(db: Session, farm_id: str, insights: list[Insight]) -> list[Insight]:
     """Mark each fact's citations; withhold the facts whose records are not in the farm."""
     look = _Lookup(db, farm_id)
@@ -66,10 +99,16 @@ def verify(db: Session, farm_id: str, insights: list[Insight]) -> list[Insight]:
         for f in ins.facts:
             refs = f.records or []
             issues = [p for r in refs for p in problems(look, r)]
+            recounted = False
+            for r in refs:
+                more, done = recount_problems(db, farm_id, r)
+                issues += more
+                recounted = recounted or done
             if issues:
                 withheld.append("; ".join(issues))
                 continue
-            f.verified = ("derived" if refs and all(r.get("type") in DERIVED for r in refs) else "records") if refs else "none"
+            f.verified = ("recounted" if recounted else "derived" if refs and all(r.get("type") in DERIVED for r in refs) else "records") \
+                if refs else "none"
             kept.append(f)
         if withheld:
             ins.facts = kept

@@ -1,34 +1,48 @@
-# Next-session handoff (2026-12-04, v0.8.29 → Intelligence hardening + milk against feed)
+# Next-session handoff (2026-12-04, v0.8.30 released → v0.8.31 in progress)
 
 ## Current state
-- **v0.8.29 released:** [PR #56](https://github.com/achamseddine/OrigamiFarmOS/pull/56), merge `841793f`.
-  Origami Intelligence: Ask Origami, insights, local model.
-- **In progress: v0.8.30** on `claude/intel-b-dairy-economics`, stacked on `claude/intel-a-hardening`. No migration.
-  - **Track A (hardening):**
-    - database-enforced read-only intelligence sessions (`intelligence/readonly.py`);
-    - cow-day completeness and gap-aware forecasts (`intelligence/milk.py`, `forecast.py`);
-    - claim checks (`intelligence/claims.py`: cause, diagnosis, action, directive, animal, species, wrong term);
-    - citations verified against the farm (`intelligence/verify.py`);
-    - fixed Arabic wording (`intelligence/templates.py`);
-    - a 21-question EN/AR evaluation suite (`intelligence/evaluate.py`).
-  - **Track B1 (milk against feed, `intelligence/dairy.py`):**
-    - feed cost per litre and value over feed, 14 days against 14;
-    - the dearest cows;
-    - measured vs offered intake;
-    - price changes and supplier differences;
-    - mix changes as an association;
-    - a read-only what-if: `GET /intelligence/dairy/scenario`.
-  - Evaluation: `docs/evaluations/AI-EVALUATION-2026-12-04.md`.
-  - Next:
-    - suggestion objects (approve/modify/reject) routed through the least-cost and procurement workflows;
-    - B2 health and reproduction;
-    - B6 deterministic alerts;
-    - device and farm acceptance runs.
-- **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
-  automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
+- **v0.8.30 released** (Intelligence hardening and milk against feed):
+  - [PR #57](https://github.com/achamseddine/OrigamiFarmOS/pull/57), merge `4671cc1`;
+  - [PR #58](https://github.com/achamseddine/OrigamiFarmOS/pull/58) (labels only), merge `27d8da9`.
+  - **Builds to use:** `tablet-v0.8.30-build-124` and `web-v0.8.30-build-53`, both from `27d8da9`.
+  - `tablet-v0.8.29-build-123` and `web-v0.8.29-build-52` (from `4671cc1`) contain v0.8.30 but carry the old label.
+    They are kept, unchanged, for rollback (`product/RELEASES.md`, "Build labels").
+  - No migration since v0.8.29 (`a1c3e5f7b9d2`).
+- **In progress: v0.8.31.** Two coordinated branches:
+  - **Track A, `claude/intel-v0831-a`:**
+    - lactating-only feed attribution (`services/animal_profitability_service.py`, `intelligence/dairy.py`);
+    - verified / provisional / unavailable on each money figure; "milk value less feed cost" is never called
+      profit (claim kind `profit`);
+    - what-if input validation, and a Flutter what-if page;
+    - milking schedules with effective dates (`services/milking_schedule_service.py`, migration `b2d4f6a8c0e1`)
+      and a Flutter settings page;
+    - SQL recounts of litres figures (`intelligence/verify.py`);
+    - a 29-question evaluation plus an 18-reply adversarial suite run in CI;
+    - one release version: `VERSION` and `scripts/check-release-labels.sh`.
+  - **Track B, `claude/intel-v0831-b`** (stacked on A):
+    - suggestions with human decisions;
+    - health and reproduction early warnings;
+    - herd feed–milk–health investigation;
+    - proactive signals into the scheduler and command center.
+- **Releases from now on:**
+  - Bump `VERSION` and add the top section of `product/RELEASES.md` and the APK body's first line in the same commit.
+  - `scripts/check-release-labels.sh` (run by `verify-all.sh` and by both build workflows) fails otherwise.
+- **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for
+  no automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.
 - **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
-- **Not validated by any of this:** a physical tablet, the real farm, production, a GPU, `qwen3.5:9b`.
+- **Not validated by any of this:**
+  - a physical tablet;
+  - the real farm (`docs/runbooks/INTELLIGENCE-ACCEPTANCE.md`: every step "not performed");
+  - production;
+  - a GPU;
+  - `qwen3.5:9b`.
+  - The web build is published as a release zip only. GitHub Pages is not enabled, so there is no live web
+    deployment.
+
+## Earlier state (v0.8.29)
+- **v0.8.29 released:** [PR #56](https://github.com/achamseddine/OrigamiFarmOS/pull/56), merge `841793f`. Origami
+  Intelligence: Ask Origami, insights, local model. Migration `a1c3e5f7b9d2`.
 
 ## Earlier state (v0.8.28)
 - **v0.8.28 released:** [PR #55](https://github.com/achamseddine/OrigamiFarmOS/pull/55), merge `091ca2f`, built as

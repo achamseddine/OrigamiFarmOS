@@ -56,8 +56,16 @@ class SnapshotApi extends ApiClient {
   final Map<String, dynamic> snapshot;
   final List<(String, String, Object?)> writes = [];
 
+  /// Every read with its query, as sent (a what-if's prices and replacements).
+  final List<(String, Map<String, dynamic>?)> reads = [];
+
+  /// Reads the "server" refuses: path → the refusal.
+  final Map<String, ApiException> refusedReads = {};
+
   @override
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
+    reads.add((path, query));
+    if (refusedReads.containsKey(path)) throw refusedReads[path]!;
     final q = query == null || query.isEmpty ? '' : '?${Uri(queryParameters: {for (final e in query.entries) e.key: '${e.value}'}).query}';
     for (final key in ['GET $path$q', 'GET $path']) {
       if (snapshot.containsKey(key)) return _copy(snapshot[key]);

@@ -84,3 +84,30 @@ and measured outcomes. A language model is poor at arithmetic: in the first smok
 - Crops, procurement and cross-module insights are later slices on the same insight contract.
 - Health is limited by design: facts (open cases, withdrawals) and the rule above. Emergency protocols stay in
   the vet-approved engine.
+
+## Amendment (v0.8.31): what a litre of milk is charged, and what a complete day is
+
+- **Feed per litre is feed eaten while in milk.**
+  - Both the herd figure and the what-if read the feed allocation of the cow profitability service: own
+    feedings, and a group feeding shared per head.
+  - Each feeding is split by whether the animal was in milk that farm day (her lactation episodes, else her days
+    in milk).
+  - Feed eaten while dry, by young stock, by other species or by heads a group feeding cannot name is counted
+    apart and named, never divided by the cows' litres.
+  - Each species milked is its own figure.
+- **Quality of a figure.**
+  - A fact may carry `quality`: `verified`, `provisional` (missing milkings or days, or the routine inferred
+    rather than scheduled) or `unavailable` (no priced feed, no milk price), with `quality_reasons`.
+  - Unavailable is never shown as zero.
+  - "Milk value less feed cost" is not profit. The claim check (`profit`) withholds a model reply that calls it
+    profit.
+- **Milking schedules** (`milking_schedules`, migration `b2d4f6a8c0e1`):
+  - The farm's, or a group's, milkings from a date. A complete cow-day has every milking of the schedule in
+    force that day.
+  - A group's schedule wins for its members on the days they belong to it.
+  - Without a schedule the routine is inferred (a milking present on at least 20 % of days), and figures resting
+    on it are provisional.
+  - A schedule is configuration set by the manager (milk approve or settings configure), audited, and written
+    through the ordinary authenticated API. Intelligence only reads it.
+- **Recounts.** An aggregate that names a recount (`recount: {"liters": x}` on a `milk_records` reference) is
+  summed again in plain SQL before it is shown. A mismatch withholds it; a match marks it `recounted`.

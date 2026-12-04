@@ -15,6 +15,11 @@ the side. For each animal:
     feed           her own feedings at the cost they were fed at, and her
                    share of her group's feedings: a group feeding's cost ÷
                    the heads it fed, for each head that was in the group then
+    lactating feed the same feed, only what was fed while she was in milk (an
+                   open lactation, or — for an animal without lactations on
+                   record — a day she was milked); by feed product too. Her
+                   dry days' feed stays in her feed cost, never in a ratio of
+                   feed to the litres she gave (v0.8.31)
     vet & medicine her doses (quantity × the lot's cost), her share of a
                    group's doses (÷ heads), expenses linked to her
     labour, power  expenses linked to her or her group; the farm's dairy
@@ -41,6 +46,7 @@ from app.domain import livestock_models as lm
 from app.domain import milk_models as mm
 from app.domain import models
 from app.domain import pharmacy_models as pm
+from app.domain import reproduction_models as rm
 from app.repositories.base import ensure_utc
 from app.services import farm_reports_service as reports
 from app.services import labour_attribution_service as la
@@ -57,6 +63,9 @@ RULES = {
                   "without sales in the period, the last price sold at before it; otherwise unavailable.",
     "sales_revenue": "The period's milk sales revenue, shared by each animal's saleable litres.",
     "group_feed": "A group feeding's cost ÷ the heads it fed (its head count, or the members then), to each member at the time.",
+    "lactating_feed": "Feed counted for a ratio to milk only when fed while the animal was in milk: within an open lactation, "
+                      "or, for an animal without lactations on record, on a day she was milked. Dry days, young stock, other "
+                      "species and heads a group feeding cannot name are left out of the ratio, and the report says how much.",
     "group_medicine": "A group dose's cost ÷ its head count, to each member at the time.",
     "dairy_overheads": "Dairy labour and electricity (expenses of the dairy activity not linked to an animal or group) "
                        "shared by days in milk; other labour and electricity is unallocated.",
@@ -119,6 +128,8 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
         return rows.setdefault(animal.id, {
             "animal": animal, "am_l": 0.0, "pm_l": 0.0, "total_l": 0.0, "saleable_l": 0.0, "days_in_milk": set(),
             "feed_own": 0.0, "feed_group": 0.0, "feed_kg": 0.0, "feed_unpriced_kg": 0.0,
+            "feed_cost_lact": 0.0, "feed_kg_lact": 0.0, "feed_unpriced_kg_lact": 0.0,
+            "by_product": defaultdict(lambda: {"kg": 0.0, "cost": 0.0, "kg_lactating": 0.0, "cost_lactating": 0.0, "unpriced_kg_lactating": 0.0}),
             "medicine": 0.0, "medicine_unpriced": 0, "vet_expenses": 0.0, "labour": 0.0, "power": 0.0,
             "_weeks": defaultdict(lambda: {"liters": 0.0, "saleable_l": 0.0, "feed": 0.0, "medicine": 0.0}),
         })
@@ -146,6 +157,36 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             w["saleable_l"] += rec.liters
     animals = {a_id: r["animal"] for a_id, r in rows.items()}
 
+    # In milk at a time: an open lactation then; without lactations on record, a day she was milked.
+    episodes: dict[str, list[tuple[datetime, datetime | None]]] = defaultdict(list)
+    if rows:
+        for e in db.scalars(select(rm.LactationEpisode).where(rm.LactationEpisode.animal_id.in_(list(rows)))):
+            episodes[e.animal_id].append((ensure_utc(e.started_at), ensure_utc(e.ended_at) if e.ended_at else None))
+
+    def in_milk(a_id: str, at: datetime) -> bool:
+        at = ensure_utc(at)
+        if episodes.get(a_id):
+            return any(s <= at and (e is None or at < e) for s, e in episodes[a_id])
+        return at.astimezone(tz).date() in rows[a_id]["days_in_milk"]
+
+    def attribute(a_id: str, e: fm.FeedingEvent, share: float) -> None:
+        r = rows[a_id]
+        lact = in_milk(a_id, e.occurred_at)
+        for c in e.components:
+            b = r["by_product"][c.feed_product_id]
+            kg = c.quantity_offered * share if c.unit == "kg" else 0.0
+            cost = (c.cost or 0.0) * share
+            b["kg"] += kg
+            b["cost"] += cost
+            if lact:
+                b["kg_lactating"] += kg
+                b["cost_lactating"] += cost
+                r["feed_kg_lact"] += kg
+                r["feed_cost_lact"] += cost
+                if c.cost is None and c.unit == "kg":
+                    b["unpriced_kg_lactating"] += kg
+                    r["feed_unpriced_kg_lact"] += kg
+
     # Feed: her own feedings, and her share of her groups' feedings.
     events = list(db.scalars(select(fm.FeedingEvent).where(fm.FeedingEvent.farm_id == farm_id, fm.FeedingEvent.status == "recorded",
                                                           fm.FeedingEvent.event_type.in_(FED), fm.FeedingEvent.occurred_at >= lo,
@@ -163,6 +204,7 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
                 r["feed_unpriced_kg"] += unpriced
                 r["_weeks"][week(e.occurred_at)]["feed"] += cost
                 own_feed_total += cost
+                attribute(e.subject_id, e, 1.0)
             continue
         members = _members_at(db, e.subject_id, ensure_utc(e.occurred_at))
         heads = e.head_count or len(members)
@@ -177,6 +219,7 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
                 r["feed_unpriced_kg"] += unpriced / heads
                 r["_weeks"][week(e.occurred_at)]["feed"] += cost / heads
                 group_feed_attributed += cost / heads
+                attribute(m, e, 1.0 / heads)
 
     # Veterinary and medicine: doses at the lot's cost, and linked expenses.
     doses = list(db.scalars(select(pm.MedicationAdministration).where(pm.MedicationAdministration.farm_id == farm_id,
@@ -303,6 +346,10 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             "feed_kg": _r(r["feed_kg"], 1), "feed_cost": _r(feed), "feed_cost_own": _r(r["feed_own"]), "feed_cost_group": _r(r["feed_group"]),
             "feed_unpriced_kg": _r(r["feed_unpriced_kg"], 1),
             "feed_cost_per_liter": _r(feed / r["total_l"], 3) if r["total_l"] > EPS else None,
+            "feed_kg_lactating": _r(r["feed_kg_lact"], 1), "feed_cost_lactating": _r(r["feed_cost_lact"]),
+            "feed_unpriced_kg_lactating": _r(r["feed_unpriced_kg_lact"], 1),
+            "feed_cost_per_liter_lactating": _r(r["feed_cost_lact"] / r["total_l"], 3) if r["total_l"] > EPS else None,
+            "feed_by_product": {pid: {k: _r(v, 3) for k, v in b.items()} for pid, b in sorted(r["by_product"].items())},
             "medicine_cost": _r(r["medicine"]), "vet_expenses": _r(r["vet_expenses"]), "medicine_unpriced_doses": r["medicine_unpriced"],
             "labour_cost": _r(r["labour"]), "power_cost": _r(r["power"]),
             "known_costs": _r(costs), "margin": _r(value - costs) if value is not None else None,
@@ -324,7 +371,7 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
         "totals": {
             "total_l": _r(sum(x["total_l"] for x in out_rows), 1), "saleable_l": _r(sum(x["saleable_l"] for x in out_rows), 1),
             "milk_value": total("milk_value"), "sales_revenue": total("sales_revenue"), "feed_cost": total("feed_cost"),
-            "medicine_cost": total("medicine_cost"), "vet_expenses": total("vet_expenses"), "labour_cost": total("labour_cost"),
+            "feed_cost_lactating": total("feed_cost_lactating"), "medicine_cost": total("medicine_cost"), "vet_expenses": total("vet_expenses"), "labour_cost": total("labour_cost"),
             "power_cost": total("power_cost"), "known_costs": total("known_costs"), "margin": total("margin"),
         },
         "unallocated": {"labour": _r(unallocated["labour"]), "power": _r(unallocated["power"])},
@@ -333,6 +380,8 @@ def report(db: Session, farm_id: str, start: date | None, end: date | None, *, a
             "own_feed_cost": {"canonical": _r(own_feed_total), "attributed": _r(sum(x["feed_cost_own"] for x in out_rows))},
             "group_feed_cost": {"canonical": _r(group_feed_total), "attributed_to_these_animals": _r(group_feed_attributed),
                                 "to_other_heads": _r(group_feed_total - group_feed_attributed)},
+            "feed_outside_lactation": {"cost": _r(sum(r["feed_own"] + r["feed_group"] - r["feed_cost_lact"] for r in rows.values())),
+                                       "kg": _r(sum(r["feed_kg"] - r["feed_kg_lact"] for r in rows.values()), 1)},
             "dairy_overheads": {"labour": _r(dairy_overheads["labour"]), "power": _r(dairy_overheads["power"]), "shared_by": "days_in_milk"},
             "labour": {"basis": labour["basis"], "attributed_to_animals": _r(lab_attr["to_animals"]),
                        "attributed_to_groups": _r(lab_attr["to_groups"]), "attributed_dairy_activity": _r(lab_attr["dairy_activity"]),

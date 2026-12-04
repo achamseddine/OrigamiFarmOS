@@ -13,6 +13,7 @@ from datetime import datetime
 from app.repositories.base import now
 
 SEVERITIES = ("info", "watch", "act")
+QUALITIES = ("verified", "provisional", "unavailable")
 UNCERTAINTY = ("low", "moderate", "high")
 
 
@@ -37,6 +38,12 @@ class Fact:
     records: list[dict] = field(default_factory=list)  # [{"type": "milk_record"|"animal"|..., "id": ...}] or a query description
     kind: str = "measure"
     verified: str | None = None  # set by verify.py: "records" | "derived" | "none"
+    # How far a figure can be relied on (v0.8.31), said beside it, never hidden:
+    #   verified     every record it needs is there (milkings, prices, the schedule)
+    #   provisional  worked out, but on incomplete or inferred records — the reasons say which
+    #   unavailable  cannot be worked out; the value is None and the reasons say why
+    quality: str | None = None
+    quality_reasons: list[str] = field(default_factory=list)
 
     @property
     def category(self) -> str:
@@ -44,7 +51,7 @@ class Fact:
 
     def to_dict(self, fid: str) -> dict:
         return {"id": fid, "statement": self.statement, "value": self.value, "unit": self.unit, "kind": self.kind, "category": self.category,
-                "verified": self.verified, "records": self.records}
+                "verified": self.verified, "records": self.records, "quality": self.quality, "quality_reasons": self.quality_reasons}
 
 
 @dataclass

@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 176 tables, 89 secondary indexes.
+-- 177 tables, 90 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -1801,6 +1801,23 @@ CREATE TABLE medicine_products (
     FOREIGN KEY(strength_uom) REFERENCES units_of_measure (code),
     FOREIGN KEY(pack_uom) REFERENCES units_of_measure (code)
 );
+
+CREATE TABLE milking_schedules (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    group_id VARCHAR(36),
+    sessions JSON NOT NULL,
+    effective_from DATE NOT NULL,
+    effective_to DATE,
+    note TEXT,
+    created_by VARCHAR(36),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT ck_milking_schedules_range CHECK (effective_to IS NULL OR effective_to >= effective_from),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(group_id) REFERENCES flocks (id)
+);
+CREATE INDEX ix_milking_schedules_scope ON milking_schedules (farm_id, group_id, effective_from);
 
 CREATE TABLE production_batches (
     id VARCHAR(36) NOT NULL,

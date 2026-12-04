@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -89,3 +89,33 @@ class MilkTankAdjustment(Base):
     # v0.8.1 — milk fed to the calves after a milking: which one.
     session: Mapped[str | None] = mapped_column(String(10), nullable=True)
     collection_day: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class MilkingSchedule(Base):
+    """The milkings a farm (or one group) is milked at, from a date (v0.8.31).
+
+    What a complete cow-day is: every milking of the schedule in force that day
+    recorded for her. A change is a new row from its date; the row before it is
+    closed the day before (`effective_to`), never rewritten, so a day in the
+    past is always judged against the schedule of that day. Without a schedule
+    the milkings are inferred from the records, and every figure that rests on
+    them says so (provisional).
+    """
+
+    __tablename__ = "milking_schedules"
+    __table_args__ = (
+        Index("ix_milking_schedules_scope", "farm_id", "group_id", "effective_from"),
+        CheckConstraint("effective_to IS NULL OR effective_to >= effective_from", name="ck_milking_schedules_range"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farm_id: Mapped[str] = mapped_column(String(36), ForeignKey("farms.id"))
+    # Null: the whole farm. A group's schedule overrides the farm's for its members.
+    group_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("flocks.id"), nullable=True)
+    # morning | midday | evening — the milk records' session codes.
+    sessions: Mapped[list] = mapped_column(JSON, default=list)
+    effective_from: Mapped[date] = mapped_column(Date)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -23,16 +23,25 @@ HISTORY_DAYS = 56
 RECENT_DAYS = 7
 BASELINE_DAYS = 14
 COVERAGE_OK = 0.8   # a day counts when at least this share of the cows in milk have a record
+# Without a schedule, a milking the farm records on at least this share of its
+# days is part of the routine. Low on purpose: a twice-a-day farm whose evenings
+# go unrecorded on most days still has an evening milking, and its mornings
+# alone must not make whole days (v0.8.31; it was half before).
+INFER_SHARE = 0.2
 HERD_DROP_PCT = 10.0
 
 
-def _in_milk(db: Session, farm_id: str, lo, hi) -> list[rm.LactationEpisode]:
-    return list(db.scalars(select(rm.LactationEpisode).where(rm.LactationEpisode.farm_id == farm_id, rm.LactationEpisode.started_at < hi)
-                           .where((rm.LactationEpisode.ended_at.is_(None)) | (rm.LactationEpisode.ended_at >= lo))))
+def _in_milk(db: Session, farm_id: str, lo, hi, species: str | None = None) -> list[rm.LactationEpisode]:
+    q = (select(rm.LactationEpisode).where(rm.LactationEpisode.farm_id == farm_id, rm.LactationEpisode.started_at < hi)
+         .where((rm.LactationEpisode.ended_at.is_(None)) | (rm.LactationEpisode.ended_at >= lo)))
+    if species:
+        q = q.join(models.Animal, models.Animal.id == rm.LactationEpisode.animal_id).where(models.Animal.species == species)
+    return list(db.scalars(q))
 
 
 def routine(day_sessions: dict[date, set[str]]) -> frozenset[str]:
-    """The farm's milking routine: the sessions recorded on at least half of the days with any milk record.
+    """The farm's milking routine, inferred when no schedule is set: the sessions
+    recorded on at least INFER_SHARE of the days with any milk record.
 
     A cow-day is complete only when every one of them is recorded for her; a
     morning without its evening is a partial day, not a whole one.
@@ -43,29 +52,52 @@ def routine(day_sessions: dict[date, set[str]]) -> frozenset[str]:
     for ss in day_sessions.values():
         for s in ss:
             counts[s] += 1
-    return frozenset(s for s, c in counts.items() if c * 2 >= len(day_sessions))
+    return frozenset(s for s, c in counts.items() if c >= INFER_SHARE * len(day_sessions))
 
 
-def _records(db: Session, farm_id: str, lo, hi, animal_id: str | None = None):
+def _records(db: Session, farm_id: str, lo, hi, animal_id: str | None = None, species: str | None = None):
     q = (select(models.MilkRecord.animal_id, models.MilkRecord.session, models.MilkRecord.liters, models.MilkRecord.recorded_at)
          .join(models.Animal, models.Animal.id == models.MilkRecord.animal_id)
          .where(models.Animal.farm_id == farm_id, models.MilkRecord.recorded_at >= lo, models.MilkRecord.recorded_at < hi))
     if animal_id:
         q = q.where(models.MilkRecord.animal_id == animal_id)
+    if species:
+        q = q.where(models.Animal.species == species)
     return db.execute(q).all()
 
 
-def farm_routine(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> frozenset[str]:
+def farm_routine(db: Session, farm_id: str, days: int = HISTORY_DAYS, species: str | None = None) -> frozenset[str]:
+    """The routine inferred from the farm's records of the last [days] (never fewer than HISTORY_DAYS)."""
     tz = farm_time.farm_tz(db, farm_id)
-    _first, _last, lo, hi = farm_time.complete_days(db, farm_id, days)
+    _first, _last, lo, hi = farm_time.complete_days(db, farm_id, max(days, HISTORY_DAYS))
     by: dict[date, set[str]] = defaultdict(set)
-    for _aid, session, _l, at in _records(db, farm_id, lo, hi):
+    for _aid, session, _l, at in _records(db, farm_id, lo, hi, species=species):
         by[farm_time.local_day(tz, at)].add(session)
     return routine(by)
 
 
-def herd_days(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> list[dict]:
-    """Per whole farm day, from cow-days: a cow-day is complete when every routine milking is recorded.
+class Routines:
+    """What is expected of a cow on a day: the milking schedule in force (the
+    group's, else the farm's), else the routine inferred from the records."""
+
+    def __init__(self, db: Session, farm_id: str, first: date, last: date, species: str | None = None):
+        from app.services import milking_schedule_service as schedules
+
+        self.schedules = schedules.Resolver(db, farm_id, first, last)
+        self.inferred = farm_routine(db, farm_id, (last - first).days + 1, species=species)
+
+    def expected(self, animal_id: str, day: date) -> tuple[frozenset[str], str]:
+        s = self.schedules.expected(animal_id, day)
+        return (s, "schedule") if s is not None else (self.inferred, "inferred")
+
+    def farm(self, day: date) -> tuple[frozenset[str], str]:
+        s = self.schedules.farm_on(day)
+        return (s, "schedule") if s is not None else (self.inferred, "inferred")
+
+
+def herd_days(db: Session, farm_id: str, days: int = HISTORY_DAYS, species: str | None = None) -> list[dict]:
+    """Per whole farm day, from cow-days: a cow-day is complete when every milking expected of her is recorded —
+    the schedule in force that day (her group's, else the farm's), else the routine inferred from the records.
 
         liters          every litre recorded that day (complete or not)
         per_cow         litres per cow over the complete cow-days only — None
@@ -74,25 +106,30 @@ def herd_days(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> list[dict]
         partial_cows    {cow: [the routine milkings missing]}
         missing_cows    cows in milk with no record at all
         fully_recorded  every cow in milk complete: the day's total is the herd's
+        routine_source  "schedule" (every cow judged by a schedule), "inferred"
+                        (none was), "mixed"
     """
     tz = farm_time.farm_tz(db, farm_id)
     first, last, lo, hi = farm_time.complete_days(db, farm_id, days)
     cow_day: dict[date, dict[str, dict]] = defaultdict(lambda: defaultdict(lambda: {"liters": 0.0, "sessions": set(), "records": 0}))
-    for aid, session, liters, at in _records(db, farm_id, lo, hi):
+    for aid, session, liters, at in _records(db, farm_id, lo, hi, species=species):
         c = cow_day[farm_time.local_day(tz, at)][aid]
         c["liters"] += liters or 0
         c["sessions"].add(session)
         c["records"] += 1
-    rt = routine({d: set().union(*(c["sessions"] for c in cows.values())) for d, cows in cow_day.items()})
-    episodes = _in_milk(db, farm_id, lo, hi)
+    routines = Routines(db, farm_id, first, last, species=species)
+    episodes = _in_milk(db, farm_id, lo, hi, species=species)
     out, d = [], first
     while d <= last:
         dlo, dhi = farm_time.day_bounds(tz, d)
         in_milk = {e.animal_id for e in episodes if ensure_utc(e.started_at) < dhi and (e.ended_at is None or ensure_utc(e.ended_at) >= dlo)}
         cows = cow_day.get(d, {})
         expected = len(in_milk | set(cows))
-        complete = {a: c for a, c in cows.items() if rt and rt <= c["sessions"]}
-        partial = {a: sorted(rt - c["sessions"]) for a, c in cows.items() if a not in complete}
+        want = {a: routines.expected(a, d) for a in in_milk | set(cows)}
+        sources = {src for _s, src in want.values()}
+        rt, _farm_src = routines.farm(d)
+        complete = {a: c for a, c in cows.items() if want[a][0] and want[a][0] <= c["sessions"]}
+        partial = {a: sorted(want[a][0] - c["sessions"]) for a, c in cows.items() if a not in complete}
         usable = bool(expected) and len(complete) / expected >= COVERAGE_OK
         liters_complete = sum(c["liters"] for c in complete.values())
         out.append({"day": d, "liters": round(sum(c["liters"] for c in cows.values()), 2), "cows_recorded": len(cows),
@@ -100,6 +137,7 @@ def herd_days(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> list[dict]
                     "per_cow": round(liters_complete / len(complete), 3) if usable else None,
                     "milkings": sum(len(c["sessions"]) for c in cows.values()), "records": sum(c["records"] for c in cows.values()),
                     "partial_cows": partial, "missing_cows": sorted(in_milk - set(cows)), "routine": sorted(rt),
+                    "routine_source": (sources.pop() if len(sources) == 1 else "mixed") if sources else _farm_src,
                     "complete": usable, "fully_recorded": bool(expected) and len(complete) == expected})
         d += timedelta(days=1)
     return out
@@ -278,14 +316,24 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
             uncertainty=uncertainty("low", ["Counted from the records, the farm's milking routine and the cows in milk."]),
             actions=[{"kind": "record", "text": "Complete the missing milk records, or record why a cow was not milked."}],
             method="cows in milk (lactation episodes) without every routine milking recorded that farm day", generated_at=generated))
+    # How "complete" was judged: the farm's own schedule, or a routine read from the records.
+    src = days[-1].get("routine_source") if days else None
+    if src and src != "schedule":
+        note = (f"No milking schedule is set for every cow: the milkings expected ({', '.join(rt) or 'none'}) are read from the records, "
+                "so which days are complete is provisional. The manager can set the schedule on the milk routine page.")
+        for ins in out:
+            if ins.key in ("milk.herd.trend", "milk.records.missing", "milk.herd.forecast"):
+                ins.facts.append(Fact(note, records=records, kind="completeness", quality="provisional",
+                                      quality_reasons=["Milking schedule inferred from the records."]))
     return out
 
 
 def cow_series(db: Session, animal: models.Animal, days: int = HISTORY_DAYS, rt: frozenset[str] | None = None) -> list[dict]:
-    """Her farm days: litres, the milkings recorded and whether the day is complete (every routine milking)."""
+    """Her farm days: litres, the milkings recorded and whether the day is complete (every milking expected of
+    her that day: the schedule in force, else the routine inferred; [rt] forces one routine for every day)."""
     tz = farm_time.farm_tz(db, animal.farm_id)
     first, last, lo, hi = farm_time.complete_days(db, animal.farm_id, days)
-    rt = farm_routine(db, animal.farm_id, days) if rt is None else rt
+    routines = None if rt is not None else Routines(db, animal.farm_id, first, last, species=animal.species)
     by: dict[date, dict] = defaultdict(lambda: {"liters": 0.0, "sessions": set()})
     for _aid, session, liters, at in _records(db, animal.farm_id, lo, hi, animal.id):
         d = farm_time.local_day(tz, at)
@@ -294,9 +342,10 @@ def cow_series(db: Session, animal: models.Animal, days: int = HISTORY_DAYS, rt:
     out, d = [], first
     while d <= last:
         b = by.get(d)
+        want, src = (rt, "given") if routines is None else routines.expected(animal.id, d)
         out.append({"day": d.isoformat(), "liters": round(b["liters"], 2) if b else None, "milkings": len(b["sessions"]) if b else 0,
-                    "complete": bool(b) and bool(rt) and rt <= b["sessions"],
-                    "missing_milkings": sorted(rt - b["sessions"]) if b else sorted(rt)})
+                    "complete": bool(b) and bool(want) and want <= b["sessions"],
+                    "missing_milkings": sorted(want - b["sessions"]) if b else sorted(want), "routine_source": src})
         d += timedelta(days=1)
     return out
 
@@ -322,8 +371,7 @@ def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
     generated = now()
     inv = mi.investigate(db, animal)
     herd = herd_days(db, animal.farm_id)
-    rt = frozenset(herd[-1]["routine"]) if herd else frozenset()
-    series = cow_series(db, animal, rt=rt)
+    series = cow_series(db, animal)
     recorded = [s for s in series if s["complete"]]
     partial = [s for s in series if s["liters"] is not None and not s["complete"]]
     gaps = [f"{s['day']}: " + (f"{', '.join(s['missing_milkings'])} missing" if s["liters"] is not None else "no record")
