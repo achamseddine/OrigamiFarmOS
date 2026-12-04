@@ -37,6 +37,8 @@ class _MilkInvestigationCardState extends State<MilkInvestigationCard> {
         final r = snap.data;
         if (r == null || r['status'] == 'insufficient_data') return const SizedBox.shrink();
         final drop = r['status'] == 'drop';
+        // Missing milkings that explain the fall: a records problem, not a drop and not "steady".
+        final incomplete = r['status'] == 'incomplete_records';
         final small = FarmTypography.textTheme.bodySmall;
         final explanations = [for (final e in (r['explanations'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
         final unknowns = [for (final u in (r['unknowns'] as List? ?? const [])) '$u'];
@@ -51,7 +53,8 @@ class _MilkInvestigationCardState extends State<MilkInvestigationCard> {
               key: ValueKey('mi-${widget.animalId}'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!drop) Text(context.t('miSteady'), style: small),
+                if (incomplete) Text(context.t('miIncomplete'), key: ValueKey('mi-incomplete-${widget.animalId}'), style: small),
+                if (!drop && !incomplete) Text(context.t('miSteady'), style: small),
                 for (final e in explanations) ...[
                   Row(children: [
                     Expanded(child: Text('${e['title']}', style: FarmTypography.textTheme.titleSmall)),
@@ -77,7 +80,7 @@ class _MilkInvestigationCardState extends State<MilkInvestigationCard> {
                   for (final u in unknowns) Text('• $u', style: small),
                   const SizedBox(height: 8),
                 ],
-                if (drop && actions.isNotEmpty) ...[
+                if ((drop || incomplete) && actions.isNotEmpty) ...[
                   Text(context.t('miNext'), style: FarmTypography.textTheme.titleSmall),
                   for (final a in actions) Text('→ ${a['text']}', style: small),
                 ],

@@ -67,6 +67,28 @@ void main() {
     expect(find.textContaining('Not a diagnosis'), findsOneWidget);
   });
 
+  testWidgets("Bella's evenings not recorded: said as missing records, never as a drop or as steady", (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final farm = await SnapshotFarm.open();
+    farm.api.snapshot['GET /animals/cow-744/milk-investigation'] = {
+      'animal_id': 'cow-744', 'status': 'incomplete_records', 'change_pct': -50.0, 'recent_avg_l': 10.0, 'baseline_avg_l': 20.0,
+      'note': 'Not a diagnosis.',
+      'explanations': [
+        {'kind': 'recording', 'title': 'Milkings not recorded', 'evidence': ['3 recent day(s) with fewer milkings than her usual 2'],
+         'confidence': 0.85, 'meaning': 'Probably not a real drop: the missing milkings explain it.'},
+      ],
+      'unknowns': [],
+      'actions': [{'kind': 'record', 'text': 'Complete the missing milk records for the days named.'}],
+    };
+    await tester.pumpWidget(farm.app(const AnimalDigitalTwinScreen(animalId: 'cow-744')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mi-incomplete-cow-744')), findsOneWidget);
+    expect(find.text('Steady: no drop to explain.'), findsNothing);
+    expect(find.text('→ Complete the missing milk records for the days named.'), findsOneWidget);
+  });
+
   testWidgets("Bella's milk tests: each result, and what to do when one is over its limit", (tester) async {
     tester.view.physicalSize = const Size(1280, 2600);
     tester.view.devicePixelRatio = 1;

@@ -37,9 +37,13 @@ Nothing to do. `FARMOS_LLM_PROVIDER` is unset or `none`. `GET /api/v1/intelligen
 ## Choosing a model
 - `qwen3.5:4b`: the default, and the one evaluated (docs/evaluations/). The Ollama processes peaked at 5.3–6.1 GB of
   resident memory while answering on a 4-CPU server; plan for 8 GB free. An answer took 23–70 s there.
-- `qwen3.5:9b` or any other Ollama model: set `FARMOS_LLM_MODEL` to its name. Every answer goes through the
-  same numeric-grounding and dose checks, so a weaker model costs readability, not correctness. Re-run the
-  evaluation before relying on a new model:
+- `qwen3.5:9b`: use it only on suitable hardware, and evaluate it there first. It has **not** been evaluated:
+  the development container has 4 CPUs, 15 GB of RAM and no GPU, where a 9B model would take minutes an answer
+  and leave too little memory for the farm server. As a planning figure, not a measured one, allow about
+  8–10 GB of free RAM, or better a GPU with at least 8 GB.
+- Any other Ollama model: set `FARMOS_LLM_MODEL` to its name. Every answer goes through the same checks:
+  numbers, dose, claims (cause, diagnosis, action, directive, animal) and citations looked up in the farm. A
+  weaker model costs readability, not correctness. Re-run the evaluation before relying on a new model:
 
   ```bash
   cd backend && python -m app.intelligence.evaluate --out ../docs/evaluations/ai-eval-<model>.json
@@ -62,9 +66,18 @@ changes but the candidate list, which the forecast reports.
 ## What the model can and cannot do
 - It receives the facts the person may see and returns wording. It cannot query the database, call a tool or
   write anything.
-- Its text is shown only if every number in each sentence is in the facts that sentence cites (or, for a
-  sentence citing nothing, in the evidence), every cited fact exists, and it names no dose. Otherwise the person
-  sees the answer from the records. The manager can read the rejected text and the reason on the question.
+- Its text is shown only if:
+  - every number in each sentence is in the facts that sentence cites (or, for a sentence citing nothing, in
+    the evidence);
+  - every cited fact exists and it names no dose;
+  - it makes no unsupported claim. An unsupported claim is a cause where the records show only an
+    association, a disease no record names, saying it did something, telling someone to approve, release,
+    pay or change something, or naming an animal the evidence does not mention.
+
+  Otherwise the person sees the answer from the records. The manager can read the rejected text and the
+  reason on the question.
+- Every read runs in a session the database keeps read-only (PostgreSQL `READ ONLY` transaction, SQLite
+  `query_only`). This is enforced by the database, not by the prompt.
 - Questions about treating or dosing an animal are never sent to it.
 
 ## Turning it off

@@ -692,6 +692,76 @@ paths:
                 title: Response Feed Context Api V1 Intelligence Context Feed Get
       security:
       - HTTPBearer: []
+  /api/v1/intelligence/context/dairy:
+    get:
+      tags:
+      - intelligence
+      summary: Dairy Context
+      operationId: dairy_context_api_v1_intelligence_context_dairy_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Dairy Context Api V1 Intelligence Context Dairy Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/dairy/scenario:
+    get:
+      tags:
+      - intelligence
+      summary: Dairy Scenario
+      description: 'What the formula would cost at a price or substitution the manager types in. A what-if
+        only:
+
+        the active formula, its versions, prices and orders are untouched (the session cannot write).'
+      operationId: dairy_scenario_api_v1_intelligence_dairy_scenario_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: formula_version_id
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 36
+          title: Formula Version Id
+      - name: price
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          default: []
+          title: Price
+      - name: substitute
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+          default: []
+          title: Substitute
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Dairy Scenario Api V1 Intelligence Dairy Scenario Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/intelligence/context/animal/{animal_id}:
     get:
       tags:
@@ -17856,7 +17926,7 @@ components:
         context_type:
           anyOf:
           - type: string
-            pattern: ^(animal|milk|feed)$
+            pattern: ^(animal|milk|feed|dairy)$
           - type: 'null'
           title: Context Type
         context_id:

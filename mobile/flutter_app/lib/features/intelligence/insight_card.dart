@@ -37,14 +37,19 @@ class InsightCard extends StatelessWidget {
     final unc = insight['uncertainty'] is Map ? Map<String, dynamic>.from(insight['uncertainty'] as Map) : null;
     final comp = insight['completeness'] is Map ? Map<String, dynamic>.from(insight['completeness'] as Map) : null;
     final key = '${insight['key']}';
+    // The server's fixed Arabic wording of the title and summary (same numbers); English where it has none.
+    final ar = Localizations.localeOf(context).languageCode == 'ar' && insight['i18n'] is Map && (insight['i18n'] as Map)['ar'] is Map
+        ? Map<String, dynamic>.from((insight['i18n'] as Map)['ar'] as Map)
+        : const <String, dynamic>{};
+    final withheld = [for (final w in (insight['withheld_facts'] as List? ?? const [])) '$w'];
     final head = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         StatusPill(label: context.t('aiSev_${insight['severity']}'), level: severityLevel(insight['severity'] as String?), dense: true),
         const SizedBox(width: 8),
-        Expanded(child: Text('${insight['title']}', style: FarmTypography.textTheme.titleSmall)),
+        Expanded(child: Text('${ar['title'] ?? insight['title']}', style: FarmTypography.textTheme.titleSmall)),
       ]),
       const SizedBox(height: 4),
-      Text('${insight['summary']}', style: small),
+      Text('${ar['summary'] ?? insight['summary']}', style: small),
       for (final a in actions) Padding(padding: const EdgeInsets.only(top: 4), child: Text('→ ${a['text']}', key: ValueKey('ai-action-$key'), style: small)),
     ]);
     if (!full) return Padding(key: ValueKey('ai-insight-$key'), padding: const EdgeInsets.only(bottom: 12), child: head);
@@ -52,9 +57,11 @@ class InsightCard extends StatelessWidget {
       Text(context.t('aiEvidence'), style: FarmTypography.textTheme.labelLarge),
       for (final f in facts)
         Text(
-            '[${f['id']}] ${f['statement']}'
+            // A forecast or a hypothesis is labelled as such; a measured fact needs no label.
+            '[${f['id']}] ${f['category'] == 'forecast' || f['category'] == 'hypothesis' ? '(${context.t('aiCat_${f['category']}')}) ' : ''}${f['statement']}'
             '${(f['records'] as List? ?? const []).isNotEmpty ? '  (${context.t('aiRecordsN').replaceAll('{n}', '${(f['records'] as List).length}')})' : ''}',
             style: small),
+      if (withheld.isNotEmpty) Text(context.t('aiWithheldN').replaceAll('{n}', '${withheld.length}'), key: ValueKey('ai-withheld-$key'), style: muted),
       if (assumptions.isNotEmpty) ...[
         const SizedBox(height: 6),
         Text(context.t('aiAssumptions'), style: FarmTypography.textTheme.labelLarge),

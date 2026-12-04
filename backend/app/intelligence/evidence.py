@@ -16,6 +16,19 @@ SEVERITIES = ("info", "watch", "act")
 UNCERTAINTY = ("low", "moderate", "high")
 
 
+# What kind of statement each fact is, so a reader never takes a forecast or
+# a hypothesis for a measured fact. Assumptions are the insight's
+# `assumptions`; recommendations are its `actions` (never carried out by
+# Origami: a person decides and acts through the app's own workflows).
+CATEGORIES = ("fact", "assumption", "forecast", "hypothesis", "recommendation")
+_CATEGORY_OF_KIND = {"forecast": "forecast", "explanation": "hypothesis", "hypothesis": "hypothesis", "assumption": "assumption",
+                     "recommendation": "recommendation"}
+
+
+def category_of(kind: str) -> str:
+    return _CATEGORY_OF_KIND.get(kind, "fact")
+
+
 @dataclass
 class Fact:
     statement: str
@@ -23,9 +36,15 @@ class Fact:
     unit: str | None = None
     records: list[dict] = field(default_factory=list)  # [{"type": "milk_record"|"animal"|..., "id": ...}] or a query description
     kind: str = "measure"
+    verified: str | None = None  # set by verify.py: "records" | "derived" | "none"
+
+    @property
+    def category(self) -> str:
+        return category_of(self.kind)
 
     def to_dict(self, fid: str) -> dict:
-        return {"id": fid, "statement": self.statement, "value": self.value, "unit": self.unit, "kind": self.kind, "records": self.records}
+        return {"id": fid, "statement": self.statement, "value": self.value, "unit": self.unit, "kind": self.kind, "category": self.category,
+                "verified": self.verified, "records": self.records}
 
 
 @dataclass
@@ -43,12 +62,17 @@ class Insight:
     method: str = ""
     subject: dict | None = None
     generated_at: datetime | None = None
+    withheld_facts: list[str] = field(default_factory=list)  # facts whose records were not found (verify.py)
 
     def to_dict(self, prefix: str = "F") -> dict:
+        from app.intelligence import templates  # deterministic Arabic wording of the title and summary
+
+        ar = templates.arabic(self.title, self.summary)
         return {"key": self.key, "domain": self.domain, "title": self.title, "summary": self.summary, "severity": self.severity,
                 "facts": [f.to_dict(f"{prefix}{i + 1}") for i, f in enumerate(self.facts)], "assumptions": self.assumptions,
                 "completeness": self.completeness, "uncertainty": self.uncertainty, "actions": self.actions, "method": self.method,
-                "subject": self.subject, "generated_at": (self.generated_at or now()).isoformat()}
+                "subject": self.subject, "generated_at": (self.generated_at or now()).isoformat(),
+                "withheld_facts": self.withheld_facts, "i18n": {"ar": ar}}
 
 
 def completeness(expected: int, present: int, missing: list[str] | None = None, unit: str = "records") -> dict:
@@ -71,7 +95,9 @@ def uncertainty(level: str, reasons: list[str]) -> dict:
 # ------------------------------------------------------------- grounding
 _DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _CITE = re.compile(r"\[(?:F|E)\d+(?:\s*,\s*(?:F|E)\d+)*\]")
-_NUM = re.compile(r"(?<![\w.])[-−]?\d[\d,]*(?:\.\d+)?")
+# A number starts after anything but a Latin letter, digit, "_" or ".": Arabic
+# glues prefixes to numbers ("و49.8", "لـ5"), and those are numbers too.
+_NUM = re.compile(r"(?<![A-Za-z0-9_.])[-−]?\d[\d,]*(?:\.\d+)?")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 
 

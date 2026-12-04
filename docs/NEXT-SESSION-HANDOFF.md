@@ -1,22 +1,38 @@
-# Next-session handoff (2026-12-03, v0.8.28 → Origami Intelligence)
+# Next-session handoff (2026-12-04, v0.8.29 → Intelligence hardening + milk against feed)
 
 ## Current state
-- **v0.8.28 released:** [PR #55](https://github.com/achamseddine/OrigamiFarmOS/pull/55), merge `091ca2f`, built as
-  `tablet-v0.8.28-build-121` (app-release.apk) and `web-v0.8.28-build-50` (origami-farmos-web.zip). W13: a positive
-  residue holds the milk (cow) or the tank; a cow's findings are one card; supplier quality in purchase proposals
-  (no migration).
-- **In progress:** Origami Intelligence on `claude/origami-intelligence`, release v0.8.29, migration `a1c3e5f7b9d2`
-  (revises `f6c8e0a2b4d6`).
-  - Ask Origami (EN/AR): the records' answer at once; a local model's wording, checked number by number.
-  - The Intelligence page for managers; insight panels on the animal, Milk and Feed pages.
-  - ADR-011, the operator guide `docs/AI-LOCAL-MODEL.md`, and the evaluation
-    `docs/evaluations/AI-EVALUATION-2026-12-03.md` (`qwen3.5:4b` on CPU).
-  - Next: crops, procurement and inventory evidence; Arabic sentence templates; evaluate `qwen3.5:9b`.
+- **v0.8.29 released:** [PR #56](https://github.com/achamseddine/OrigamiFarmOS/pull/56), merge `841793f`.
+  Origami Intelligence: Ask Origami, insights, local model.
+- **In progress: v0.8.30** on `claude/intel-b-dairy-economics`, stacked on `claude/intel-a-hardening`. No migration.
+  - **Track A (hardening):**
+    - database-enforced read-only intelligence sessions (`intelligence/readonly.py`);
+    - cow-day completeness and gap-aware forecasts (`intelligence/milk.py`, `forecast.py`);
+    - claim checks (`intelligence/claims.py`: cause, diagnosis, action, directive, animal, species, wrong term);
+    - citations verified against the farm (`intelligence/verify.py`);
+    - fixed Arabic wording (`intelligence/templates.py`);
+    - a 21-question EN/AR evaluation suite (`intelligence/evaluate.py`).
+  - **Track B1 (milk against feed, `intelligence/dairy.py`):**
+    - feed cost per litre and value over feed, 14 days against 14;
+    - the dearest cows;
+    - measured vs offered intake;
+    - price changes and supplier differences;
+    - mix changes as an association;
+    - a read-only what-if: `GET /intelligence/dairy/scenario`.
+  - Evaluation: `docs/evaluations/AI-EVALUATION-2026-12-04.md`.
+  - Next:
+    - suggestion objects (approve/modify/reject) routed through the least-cost and procurement workflows;
+    - B2 health and reproduction;
+    - B6 deterministic alerts;
+    - device and farm acceptance runs.
 - **Parked, not merged:** `claude/w10-payroll` (a monthly payroll run posting wages to expenses). The owner asked for no
   automatic payroll posting; its migration `f4b6d8a0c2e3` also revises `e2a4c6e8f0b1` and would need re-chaining.
 - **Prereleases:** keep every old prerelease until the owner explicitly authorizes cleanup.
 - **Live backlog:** `docs/PRODUCT-VISION-GAP.md`.
-- **Not validated by any of this:** a physical tablet, the real farm, production, a GPU.
+- **Not validated by any of this:** a physical tablet, the real farm, production, a GPU, `qwen3.5:9b`.
+
+## Earlier state (v0.8.28)
+- **v0.8.28 released:** [PR #55](https://github.com/achamseddine/OrigamiFarmOS/pull/55), merge `091ca2f`, built as
+  `tablet-v0.8.28-build-121` and `web-v0.8.28-build-50`.
 
 ## Earlier state (v0.8.27)
 - **v0.8.27 released:** [PR #54](https://github.com/achamseddine/OrigamiFarmOS/pull/54), merge `4bde7a6`, built as

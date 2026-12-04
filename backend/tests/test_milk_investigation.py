@@ -93,10 +93,26 @@ def test_missing_milkings_are_not_a_drop(client, db_session):
     _milk(db, LUNA, {d: (12.0, 12.0) for d in range(4, 18)})
     _milk(db, LUNA, {d: (12.0,) for d in range(1, 4)})  # the evening milking not recorded
     r = _investigate(client)
-    assert r["status"] == "drop"
+    # Not a drop: her litres per milking held up, her evenings were not recorded.
+    assert r["status"] == "incomplete_records"
     top = r["explanations"][0]
     assert top["kind"] == "recording" and top["confidence"] >= 0.8 and "not a real drop" in top["meaning"]
     assert {"record"} <= {a["kind"] for a in r["actions"]}
+    # Today's priorities say what is missing, never "milk down 50 %".
+    feed = client.get(f"{API}/priorities", headers=auth_headers(client), params={"limit": 500}).json()["priorities"]
+    items = [i for i in feed if i.get("entity_id") == LUNA and i.get("source_type") == "milk_drop"]
+    assert items and all(i["title"] == "Luna: milkings not recorded" and "%" not in i["title"] for i in items)
+
+
+def test_a_real_drop_with_a_milking_missing_is_still_a_drop(client, db_session):
+    db, _ = db_session
+    _fresh(db, LUNA)
+    _milk(db, LUNA, {d: (12.0, 12.0) for d in range(4, 18)})
+    _milk(db, LUNA, {d: (6.0,) for d in range(1, 4)})  # an evening missing AND half the milk per milking
+    r = _investigate(client)
+    assert r["status"] == "drop"
+    rec = next(e for e in r["explanations"] if e["kind"] == "recording")
+    assert rec["confidence"] < 0.8 and "may be missing records" in rec["meaning"]
 
 
 def test_too_few_records_is_insufficient_data_and_a_steady_cow_raises_nothing(client, db_session):

@@ -146,6 +146,20 @@ void main() {
     expect(find.byKey(const ValueKey('ai-ask-milk')), findsNothing);
   });
 
+  testWidgets('milk against feed on the Milk page: the cost per litre, in the manager view', (tester) async {
+    await open(tester, const IntelligencePanel(what: 'dairy', contextType: 'dairy'), extra: {
+      'GET /intelligence/context/dairy': {
+        'generated_at': now.subtract(const Duration(minutes: 5)).toIso8601String(), 'audience': 'manager',
+        'insights': [
+          {...insight('dairy.economics.herd', 'watch', 'Feed cost per litre up 40 %'),
+            'summary': '0.280 USD of feed per litre over the last 14 days against 0.200 USD the 14 before.'},
+        ],
+      },
+    });
+    expect(find.byKey(const ValueKey('ai-panel-dairy')), findsOneWidget);
+    expect(find.text('Feed cost per litre up 40 %'), findsOneWidget);
+  });
+
   testWidgets('in Arabic', (tester) async {
     final farm = await open(tester, const IntelligenceScreen(), locale: const Locale('ar'), extra: {
       'POST /intelligence/ask': answer('evidence_only'),
@@ -156,6 +170,29 @@ void main() {
     await settle(tester);
     expect(sent(farm)['language'], 'ar');
     expect(find.text('من السجلات'), findsOneWidget);
+  });
+
+  testWidgets("in Arabic the server's fixed wording is shown; forecasts and hypotheses are labelled; withheld facts are said",
+      (tester) async {
+    final ins = insight('milk.herd.forecast', 'info', 'Next week: about 180 L a day')
+      ..['i18n'] = {
+        'ar': {'title': 'الأسبوع القادم: نحو 180 لتر يوميًا', 'summary': null},
+      }
+      ..['facts'] = [
+        {'id': 'F1', 'statement': 'Forecast for the next 7 days: 18.0 L per cow per day.', 'kind': 'forecast', 'category': 'forecast', 'records': []},
+        {'id': 'F2', 'statement': 'Feed change: mix #12 replaced mix #11.', 'kind': 'explanation', 'category': 'hypothesis', 'records': []},
+      ]
+      ..['withheld_facts'] = ['animal cow-ghost not found in this farm'];
+    await open(tester, const IntelligenceScreen(), locale: const Locale('ar'), extra: {
+      'GET /intelligence/insights': {...workspace, 'insights': [ins]},
+    });
+    expect(find.text('الأسبوع القادم: نحو 180 لتر يوميًا'), findsOneWidget);
+    expect(find.text('Summary of Next week: about 180 L a day.'), findsOneWidget); // no template: the English, never a guess
+    await tester.tap(find.byKey(const ValueKey('ai-expand-milk.herd.forecast')));
+    await settle(tester);
+    expect(find.text('[F1] (توقّع) Forecast for the next 7 days: 18.0 L per cow per day.'), findsOneWidget);
+    expect(find.text('[F2] (تفسير محتمل) Feed change: mix #12 replaced mix #11.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ai-withheld-milk.herd.forecast')), findsOneWidget);
   });
 }
 

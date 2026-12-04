@@ -33,9 +33,14 @@ from app.intelligence import evidence as ev
 from app.intelligence import feed as feed_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
+from app.intelligence import claims as claims_check
+from app.intelligence import dairy as dairy_intel
+from app.intelligence.readonly import audit_only, read_only_session
+from app.intelligence.verify import verify
 from app.repositories.base import ensure_utc, now, write_audit_log
 
 MAX_QUESTION = 500
+AUDIT_TYPES = (im.AiInteraction, models.AuditLog)
 _AR = re.compile(r"[؀-ۿ]")
 
 TOPICS = {
@@ -43,6 +48,8 @@ TOPICS = {
              "حليب", "حليبها", "الحليب", "انتاج", "إنتاج", "ليتر", "حلب", "الخزان"),
     "feed": ("feed", "mix", "ration", "formula", "concentrate", "silage", "ingredient", "supplier", "cost", "efficien", "fed",
              "علف", "العلف", "خلطة", "الخلطة", "عليقة", "مورد", "كلفة", "تكلفة", "أكل", "اكل"),
+    "dairy": ("margin", "profit", "per litre", "per liter", "price", "supplier", "cheaper", "cheapest", "economics", "worth",
+              "ربح", "الربح", "هامش", "سعر", "أسعار", "اسعار", "أرخص", "ارخص", "مربح", "كلفة اللتر"),
     "stock": ("stock", "inventory", "run out", "running out", "short", "order", "buy", "purchase", "left",
               "مخزون", "المخزون", "يخلص", "نقص", "شراء", "نشتري", "طلبية", "باقي"),
 }
@@ -62,7 +69,8 @@ def _animals_named(db: Session, farm_id: str, question: str) -> list[models.Anim
     out = []
     for a in db.scalars(select(models.Animal).where(models.Animal.farm_id == farm_id, models.Animal.lifecycle_status == "active")):
         for label in (a.name, a.tag):
-            if label and len(label) >= 2 and re.search(rf"(?<![\w]){re.escape(label.lower())}(?![\w])", q):
+            # Arabic glues prefixes to a name ("لـLuna", "وBella"): only a Latin letter or digit next to it makes it another word.
+            if label and len(label) >= 2 and re.search(rf"(?<![A-Za-z0-9_]){re.escape(label.lower())}(?![A-Za-z0-9_])", q):
                 out.append(a)
                 break
     return out[:3]
@@ -79,7 +87,7 @@ def route(db: Session, farm_id: str, question: str, context_type: str | None, co
     for a in _animals_named(db, farm_id, question):
         if a not in animals:
             animals.append(a)
-    if context_type in ("milk", "feed") and context_type not in topics:
+    if context_type in ("milk", "feed", "dairy") and context_type not in topics:
         topics.append(context_type)
     if not topics and not animals:
         topics = ["milk", "stock"]  # a general question: the herd's milk and what is running short
@@ -141,7 +149,12 @@ def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[lis
                 out += feed_intel.mix_insights(db, farm_id) + feed_intel.economics_insights(db, farm_id)
         else:
             withheld.append("feed")
-    return out, sorted(set(withheld))
+    if "dairy" in topics:
+        if _can(perm_map, perms.MILK_PRODUCTION) and _can(perm_map, perms.FEED_NUTRITION):
+            out += dairy_intel.insights(db, farm_id)
+        else:
+            withheld.append("milk against feed")
+    return verify(db, farm_id, out), sorted(set(withheld))
 
 
 def flatten(insights: list[dict]) -> list[dict]:
@@ -160,7 +173,9 @@ def evidence_answer(insights: list[dict], language: str, withheld: list[str]) ->
     else:
         lines = [("From the farm's records:" if language == "en" else "من سجلات المزرعة (الأرقام كما هي في السجلات):")]
         for ins in insights[:6]:
-            lines.append(f"• {ins['title']} — {ins['summary']}")
+            ar = (ins.get("i18n") or {}).get("ar") or {}
+            title, summary = (ar.get("title") or ins["title"], ar.get("summary") or ins["summary"]) if language == "ar" else (ins["title"], ins["summary"])
+            lines.append(f"• {title} — {summary}")
         base = "\n".join(lines)
     if withheld:
         base += ("\n(Not included — you do not have access to: " if language == "en" else "\n(ما انضاف — ما عندك صلاحية على: ") + ", ".join(withheld) + ")"
@@ -210,7 +225,7 @@ def _cited(sentence: str) -> set[str]:
     return out
 
 
-def validate(answer: str, facts: list[dict], insights: list[dict]) -> dict:
+def validate(answer: str, facts: list[dict], insights: list[dict], farm_animals: dict[str, str] | None = None) -> dict:
     """Every number the model wrote must be found in the evidence — and in a
     sentence that cites facts, in those facts (or their insight's wording):
     a sum the model worked out itself rarely matches what it cites, even
@@ -240,8 +255,12 @@ def validate(answer: str, facts: list[dict], insights: list[dict]) -> dict:
     cited_all = sorted(_cited(answer), key=lambda e: int(e[1:]))
     known = {f["eid"] for f in facts}
     unknown = [c for c in cited_all if c not in known]
+    unsupported = claims_check.check(
+        answer, evidence_texts=texts,
+        cited_texts_for=lambda s: [by_eid[c]["statement"] for c in _cited(s) if c in by_eid],
+        farm_animals=farm_animals)
     return {"ungrounded_numbers": bad, "dose_mentions": dose, "citations": cited_all, "unknown_citations": unknown,
-            "passed": not bad and not dose and not unknown}
+            "unsupported_claims": unsupported, "passed": not bad and not dose and not unknown and not unsupported}
 
 
 def create(db: Session, user: models.User, perm_map: dict, *, question: str, language: str | None, context_type: str | None,
@@ -253,9 +272,13 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
         if same is not None:
             return same, False
     lang = language_of(question, language)
-    routed = route(db, user.farm_id, question, context_type, context_id)
-    insights, withheld = gather(db, user.farm_id, perm_map, routed)
-    dicts = [i.to_dict() for i in insights]
+    # Routing and evidence are read in a session that cannot write (readonly.py); only the question's own audit row is written below.
+    with read_only_session(db.get_bind()) as ro:
+        routed = route(ro, user.farm_id, question, context_type, context_id)
+        insights, withheld = gather(ro, user.farm_id, perm_map, routed)
+        dicts = [i.to_dict() for i in insights]
+        routed = {**routed, "animals": [a.id for a in routed["animals"]]}
+    audit_only(db, AUDIT_TYPES)
     answer = evidence_answer(dicts, lang, withheld)
     status = "evidence_only"
     if routed["treatment"]:
@@ -263,7 +286,7 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
         status = "refused"
     p = llm.provider()
     row = im.AiInteraction(farm_id=user.farm_id, user_id=user.id, question=question, language=lang, context_type=context_type,
-                           context_id=context_id, intents={"topics": routed["topics"], "animals": [a.id for a in routed["animals"]],
+                           context_id=context_id, intents={"topics": routed["topics"], "animals": routed["animals"],
                                                            "treatment": routed["treatment"], "withheld": withheld},
                            evidence=dicts, evidence_answer=answer, status=status, provider=p.name, model=p.model,
                            validation={}, client_ref=client_ref)
@@ -279,6 +302,7 @@ def create(db: Session, user: models.User, perm_map: dict, *, question: str, lan
 def explain(session_factory: sessionmaker, interaction_id: str) -> None:
     """The model's narrative, in the background; never raises."""
     db = session_factory()
+    audit_only(db, AUDIT_TYPES)  # the model's text is stored on its question; nothing else can be written here
     try:
         row = db.get(im.AiInteraction, interaction_id)
         if row is None or row.status != "explaining":
@@ -292,7 +316,12 @@ def explain(session_factory: sessionmaker, interaction_id: str) -> None:
             row.status, row.error = "fallback", str(exc)
             row.latency_ms = int((time.monotonic() - started) * 1000)
         else:
-            check = validate(res.text, facts, row.evidence)
+            animals = {}
+            for name, tag in db.execute(select(models.Animal.name, models.Animal.tag).where(models.Animal.farm_id == row.farm_id)).all():
+                for k in (name, tag):
+                    if k:
+                        animals[k.lower()] = name
+            check = validate(res.text, facts, row.evidence, animals)
             row.validation = check
             row.model, row.latency_ms = res.model, res.duration_ms
             row.prompt_tokens, row.completion_tokens = res.prompt_tokens, res.completion_tokens
@@ -303,7 +332,9 @@ def explain(session_factory: sessionmaker, interaction_id: str) -> None:
                 row.error = "The model's text was not used: " + "; ".join(
                     ([f"numbers not in the evidence: {', '.join(check['ungrounded_numbers'][:6])}"] if check["ungrounded_numbers"] else [])
                     + ([f"dose wording: {', '.join(check['dose_mentions'][:3])}"] if check["dose_mentions"] else [])
-                    + ([f"unknown citations: {', '.join(check['unknown_citations'][:3])}"] if check["unknown_citations"] else []))
+                    + ([f"unknown citations: {', '.join(check['unknown_citations'][:3])}"] if check["unknown_citations"] else [])
+                    + ([f"unsupported claims: {', '.join(c['kind'] + ' (' + c['text'][:60] + ')' for c in check['unsupported_claims'][:3])}"]
+                       if check["unsupported_claims"] else []))
                 row.validation = {**check, "rejected_text": res.text[:4000]}
         row.answered_at = now()
         db.commit()

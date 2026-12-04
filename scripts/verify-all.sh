@@ -119,6 +119,10 @@ if [[ -n "${FARMOS_TEST_POSTGRES_URL:-}" ]]; then
   # server from the treatment history; the farm's clock for the tablet.
   step "offline milk cleared by the server on PostgreSQL" bash -c \
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_offline_milk_clearance_pg.py"
+  # v0.8.30 (Intelligence A1): every insight, context panel and Ask question is
+  # gathered in a READ ONLY transaction; PostgreSQL itself refuses a write there.
+  step "Intelligence read-only boundary on PostgreSQL" bash -c \
+    "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_intelligence_readonly_pg.py"
   # Final integration acceptance: one farm through every package, on PostgreSQL.
   step "integration journey on PostgreSQL" bash -c \
     "cd '$ROOT/backend' && '$PYTHON' -m pytest -q -p no:cacheprovider tests/test_integration_journey_pg.py"
