@@ -19,6 +19,7 @@ from tests.test_milk_investigation import _fresh, _milk
 
 API = "/api/v1"
 LUNA = "cow-214"
+MATES = ("cow-744", "cow-clover")  # Luna's herd mates in the demo seed
 WORKER = "karim.worker@origami.farm"
 
 
@@ -50,6 +51,12 @@ def test_a_cow_s_high_cell_count_is_an_item_and_evidence_for_her_milk_drop(clien
     _fresh(db, LUNA)
     _milk(db, LUNA, {d: (12.0, 12.0) for d in range(4, 18)})
     _milk(db, LUNA, {d: (8.0, 8.0) for d in range(1, 4)})
+    # Her herd mates steady over the same farm days. The demo seed dates their milk on UTC days, and Bella's seeded
+    # decline crosses the 10 % line once the farm's day (Beirut) is ahead of UTC's: a "her group fell too" that
+    # lowered this health evidence by 0.15 only late in the UTC evening.
+    for mate in MATES:
+        _fresh(db, mate)
+        _milk(db, mate, {d: (11.0, 11.0) for d in range(1, 18)})
     inv = client.get(f"{API}/animals/{LUNA}/milk-investigation", headers=auth_headers(client)).json()
     health = next(e for e in inv["explanations"] if e["kind"] == "health")
     assert any("somatic cell count 450,000 cells/mL" in ev for ev in health["evidence"]) and health["confidence"] == 0.75
