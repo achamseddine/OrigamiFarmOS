@@ -95,7 +95,8 @@ def test_feed_cost_per_litre_against_the_period_before(dairy_farm):
     assert over.value == pytest.approx((1400 * 0.5 - 392) / 1400, abs=1e-3)  # 0.220
     assert herd_ins.completeness["expected"] == 70 and herd_ins.completeness["present"] == 70
     assert herd_ins.uncertainty["level"] == "low"
-    assert all(f.verified in ("records", "none") for f in herd_ins.facts)
+    assert all(f.verified in ("records", "recounted", "none") for f in herd_ins.facts)
+    assert _fact(herd_ins, "100.0 L a day").verified == "recounted"
     assert any("Look at which feeds and prices moved" in a["text"] for a in herd_ins.actions)
 
 

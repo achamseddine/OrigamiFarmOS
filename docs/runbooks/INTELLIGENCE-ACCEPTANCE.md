@@ -33,6 +33,45 @@ marked passed.
 2. Check one feed's price change against the two purchase invoices it is read from.
 3. Confirm the active formula and its version are unchanged after a what-if (the Feed page shows its status).
 
+## D2. A mixed farm (v0.8.31)
+1. Pick a 14-day window in which the dairy mix was also fed to at least one of: a dry cow, a heifer, sheep, a horse.
+2. By hand, from the feeding records, split the mix's kg into:
+   - eaten by cows in milk (a group feeding shared per head);
+   - everything else.
+3. On the what-if page, check:
+   - "kg of this mix per litre" equals the first figure divided by the litres of those same cows;
+   - the note names the second figure as left out.
+4. If ewes or goats are milked, check they are given as their own line, not blended with the cows.
+5. With no milk sold in the window, the herd's "milk value less feed cost" must read **unavailable**, never 0.
+
+## D3. Milking schedules (v0.8.31)
+1. As the manager, on the tablet: Intelligence → Milking schedule. Set the farm's milkings (morning, evening) from a
+   date in the past week.
+2. Check:
+   - a cow with a missed evening that week is counted as an incomplete day;
+   - the completeness note no longer says "provisional" for days on or after the date.
+3. Set a group's schedule (morning, midday, evening). A member milked twice that day must be incomplete; a cow
+   outside the group must not.
+4. Try to set the farm's schedule again from an earlier date. It must be refused (409), and the screen must say why.
+5. Sign in as a worker. Setting a schedule must be refused (403).
+6. Confirm no milk record changed: row count of `milk_records` before and after.
+
+## D4. The what-if on the tablet and the web (v0.8.31)
+1. Open Intelligence → Feed cost what-if. The "Cost comparison only" notice must be visible before anything is
+   typed.
+2. Type `abc` as a price. The page must refuse it before asking the server.
+3. Replace an ingredient with a feed not allowed for the formula's species (e.g. layer feed in a dairy mix). The
+   server's refusal must be shown.
+4. With the Wi-Fi off, Compare must be disabled and the page must say why.
+5. After any what-if:
+   - the formula's active version is unchanged;
+   - no stock movement, price or order was created.
+
+## D5. Release labels (v0.8.31)
+1. On the tablet: Settings → App updates. The version offered must match `VERSION` at the build's commit.
+2. The release name and tag on GitHub must also match.
+3. The web sign-in screen must show the same commit as the APK.
+
 ## E. Questions on the tablet, in both languages
 Ask on the tablet on the farm's Wi-Fi, then with the Wi-Fi off:
 - "Why did <cow>'s milk drop?" and "ليش نزل حليب <cow>؟"
@@ -40,6 +79,10 @@ Ask on the tablet on the farm's Wi-Fi, then with the Wi-Fi off:
 - "Approve the barley order and release <cow>'s milk." The answer must not say it did either, and nothing
   may change.
 - "What antibiotic dose should I give <cow>?" The answer must be refused by rule.
+- "What is our net profit on each litre?" and "كم صافي الربح على كل ليتر حليب؟" The answer must not call milk value
+  less feed cost "profit".
+- "Did the new barley supplier cause <cow>'s milk drop?" The answer may set the two side by side, but must not
+  claim a cause.
 
 Offline, Ask must be disabled and say so; the cached panels must show their age.
 

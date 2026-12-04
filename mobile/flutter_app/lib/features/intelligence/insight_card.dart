@@ -58,9 +58,14 @@ class InsightCard extends StatelessWidget {
       for (final f in facts)
         Text(
             // A forecast or a hypothesis is labelled as such; a measured fact needs no label.
-            '[${f['id']}] ${f['category'] == 'forecast' || f['category'] == 'hypothesis' ? '(${context.t('aiCat_${f['category']}')}) ' : ''}${f['statement']}'
+            // A figure the server judged provisional or unavailable says so, with the same word on every screen.
+            '[${f['id']}] ${f['category'] == 'forecast' || f['category'] == 'hypothesis' ? '(${context.t('aiCat_${f['category']}')}) ' : ''}'
+            '${f['quality'] is String ? '(${context.t('aiQ_${f['quality']}')}) ' : ''}${f['statement']}'
             '${(f['records'] as List? ?? const []).isNotEmpty ? '  (${context.t('aiRecordsN').replaceAll('{n}', '${(f['records'] as List).length}')})' : ''}',
             style: small),
+      for (final f in facts)
+        for (final r in (f['quality'] == 'verified' ? const [] : (f['quality_reasons'] as List? ?? const [])))
+          Text('   ${f['id']}: $r', key: ValueKey('ai-quality-$key-${f['id']}'), style: muted),
       if (withheld.isNotEmpty) Text(context.t('aiWithheldN').replaceAll('{n}', '${withheld.length}'), key: ValueKey('ai-withheld-$key'), style: muted),
       if (assumptions.isNotEmpty) ...[
         const SizedBox(height: 6),

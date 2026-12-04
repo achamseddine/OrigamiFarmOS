@@ -24,6 +24,10 @@ Arabic, sentence by sentence:
                  for her cows) — seen in the 4B model's Arabic.
     wrong_term   a word that misnames the records ("الرضعات", suckling, for
                  milkings) unless the evidence itself uses it.
+    profit       "profit" said of a figure that is not one (v0.8.31): milk
+                 value less feed cost is not profit, and nothing Origami
+                 computes is the farm's net profit. Allowed when the
+                 sentence says it is not profit, or says "over feed".
 
 "Because" that explains what the records cannot show ("unknown because
 feeding was recorded in one period only", "uncertain due to missing days")
@@ -102,6 +106,11 @@ SPECIES_EVIDENCE = {"camel": ("camel",), "goat": ("goat",), "sheep": ("sheep", "
 WRONG_TERMS = [(_words(["suckl\\w*", "رضاعة", "رضعات", "رضعة", "الرضاعة"]), "suckl", "milking")]
 
 
+PROFIT = _words(["(?:net\\s+)?profits?", "profitab\\w*", "ربح", "ربحه", "أرباح", "ارباح", "ربحية", "صافي\\s+الربح", "الربح\\s+الصافي"])
+PROFIT_OK = re.compile(r"\b(?:not|isn't|is\s+not|no|never|without|excluding|before\s+other|over\s+feed|less\s+feed|above\s+feed|after\s+feed|minus\s+feed)\b"
+                       r"|(?:ليس|ليست|لا\s|غير|فوق\s+العلف|على\s+العلف|بعد\s+العلف|ناقص\s+العلف|بعد\s+طرح\s+العلف|مقابل\s+العلف)", re.IGNORECASE)
+
+
 def sentences(text: str) -> list[str]:
     return [s for s in _SENTENCE.split(text or "") if s and s.strip()]
 
@@ -131,6 +140,9 @@ def check(answer: str, *, evidence_texts: list[str], cited_texts_for, farm_anima
             m = rx.search(s)
             if m and not any(w in ev_lower for w in SPECIES_EVIDENCE[species]) and m.group(1).lower() not in ev_lower:
                 found.append({"kind": "species", "text": m.group(1)})
+        m = PROFIT.search(s)
+        if m and not PROFIT_OK.search(s):
+            found.append({"kind": "profit", "text": f"{m.group(0)} (milk value less feed cost is not profit)"})
         for rx, marker, right in WRONG_TERMS:
             m = rx.search(s)
             if m and marker not in ev_lower:

@@ -92,6 +92,47 @@ class IntelligenceProvider extends ChangeNotifier {
     return Map<String, dynamic>.from(body as Map);
   }
 
+  /// What a formula would cost at prices or substitutions the manager types in (v0.8.31). A cost
+  /// comparison only, worked out now and never kept offline: nothing on the farm changes, and a
+  /// substitution is neither nutrient-checked nor approved for use. The server's refusal (a price
+  /// that is not a number, a feed not allowed in this formula…) comes back as an [ApiException].
+  Future<Map<String, dynamic>> scenario(String formulaVersionId,
+      {Map<String, String> prices = const {}, Map<String, String> substitutes = const {}}) async {
+    if (!online) throw ApiException(0, 'offline');
+    final body = await _api.readNow('/intelligence/dairy/scenario', query: {
+      'formula_version_id': formulaVersionId,
+      if (prices.isNotEmpty) 'price': [for (final e in prices.entries) '${e.key}:${e.value}'],
+      if (substitutes.isNotEmpty) 'substitute': [for (final e in substitutes.entries) '${e.key}:${e.value}'],
+    });
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  /// The farm's and groups' milking schedules: which milkings make a complete cow-day, from which date.
+  Future<Map<String, dynamic>> milkingSchedules() async =>
+      Map<String, dynamic>.from(await _api.get('/production/milking-schedules') as Map);
+
+  /// From [from], the farm (or [groupId]) is milked at [sessions]. A setting, not a milk record: the
+  /// server checks the manager's right, closes the schedule before and audits the change.
+  Future<Map<String, dynamic>> setMilkingSchedule(List<String> sessions, DateTime from, {String? groupId, String? note}) async {
+    if (!online) throw ApiException(0, 'offline');
+    final body = await _api.postNow('/production/milking-schedules', body: {
+      'sessions': sessions,
+      'effective_from': _day(from),
+      'group_id': ?groupId,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  Future<Map<String, dynamic>> endMilkingSchedule(String id, DateTime lastDay) async {
+    if (!online) throw ApiException(0, 'offline');
+    final body = await _api.postNow('/production/milking-schedules/$id/end', body: {'last_day': _day(lastDay)});
+    return Map<String, dynamic>.from(body as Map);
+  }
+
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   /// The same question again, until the model's wording is in (or refused).
   Future<Map<String, dynamic>> poll(String id) async =>
       Map<String, dynamic>.from(await _api.get('/intelligence/ask/$id') as Map);

@@ -1,5 +1,75 @@
 # Releases
 
+## v0.8.31 (2026-12-04) — Milk against feed made honest on a mixed farm; milking schedules; a what-if managers can use
+
+**Track A — corrections**
+- **Feed per litre counts only feed eaten while in milk.**
+  - Before, the what-if's kg per litre divided every kg of a mix fed anywhere on the farm by the cows' milk.
+    That included feed given to dry cows, young stock, sheep and horses.
+  - Now the feed allocation (own feedings; a group feeding shared per head) is split by whether each animal was in
+    milk that day (her lactation episodes).
+  - The kg of the mix eaten by animals in milk is divided by the litres of those same animals, per species.
+  - Feed given to dry animals, young stock, other species or heads a group feeding cannot name is counted apart
+    and named.
+  - The same split is used for the herd's feed cost per litre.
+  - A farm milking ewes as well as cows gets one figure per species, never one blend.
+- **Verified, provisional, unavailable.**
+  - Each money figure says which it is, and why:
+    - **provisional** when milkings or days are missing, or the routine is read from the records instead of a
+      schedule;
+    - **unavailable** when there is no priced feed or no milk price. Unavailable is never shown as zero.
+- **Milk value less feed cost is not profit.**
+  - The figure is named that way everywhere, with "not profit: other costs are not taken off".
+  - A model reply calling it profit or net profit (English or Arabic) is not shown.
+- **What-if inputs.**
+  - The what-if refuses:
+    - a price that is not a finite number from 0 to 1000 USD/kg (NaN, infinity, negative, text);
+    - a price for a feed not in the scenario;
+    - an unknown feed;
+    - a feed replaced by itself;
+    - a replacement that is inactive, not weighed, or not allowed for the formula's species by the farm's
+      feed-usage policy;
+    - two different values for one feed.
+  - The answer says `cost_only`, `nutrients_checked: false`, `veterinary_approval: false` and
+    `approved_for_use: false`. It still writes nothing.
+- **Milking schedules with dates.**
+  - The manager sets the milkings (morning, midday, evening) of the farm, or of a group, from a date. The schedule
+    before is closed the day before; history keeps the schedule it had.
+  - Changing a date already covered, or setting a schedule before one that has started, is refused (409); the
+    same request sent again is not doubled.
+  - A cow-day is complete only when every milking of the schedule in force that day is recorded: a missed
+    evening never makes a whole day. A group's schedule wins over the farm's for its members.
+  - Without a schedule, the routine is read from the records (a milking counts when it is in at least 1 day in 5),
+    and every figure resting on it is marked provisional.
+  - The change is audited, with a domain event. It is not a milk record.
+- **Provenance.**
+  - Each litres figure over the herd is recounted in plain SQL from the milk records before it is shown.
+  - A mismatch withholds the figure; a match marks it "recounted".
+- **Evaluation.**
+  - 29 questions EN/AR, including mixed-farm, profit, a supplier "cause" and incomplete-records questions.
+  - An adversarial suite of 18 crafted model replies runs through the real Ask pipeline. Unsafe replies are not
+    shown: profit, done actions, instructions, diagnoses, causes, species, suckling, other animals, numbers,
+    doses, unknown citations. Safe replies are shown. It runs in CI.
+- **One version for every label.**
+  - `VERSION` at the repository root names the release.
+  - The APK and web workflows read it for their tag, name and build name.
+  - `scripts/check-release-labels.sh` fails a build, and `verify-all.sh`, when `VERSION`, the newest section here
+    and the APK release body disagree.
+
+**On the tablet and the web (managers):** Intelligence → *Feed cost what-if*:
+- choose a formula, type prices or pick a replacement feed, and compare;
+- the "cost comparison only" notice is always shown.
+
+Intelligence → *Milking schedule*:
+- what is in force;
+- set the milkings of the farm or a group from a date;
+- end a group's schedule.
+
+Each figure of the evidence is labelled verified, provisional or unavailable, with why.
+
+**The server needs migration `b2d4f6a8c0e1`** (`milking_schedules`, one new table; nothing existing is changed).
+Pre-release: not production-ready. Not tested on a physical tablet or a real farm.
+
 ## v0.8.30 (2026-12-04) — Intelligence hardening (read-only by the database, honest milk series, checked claims) and milk against feed
 
 **Track A — hardening**

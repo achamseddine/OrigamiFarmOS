@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 
 from app.livestock.catalog import Cap
 from app.services import approval_service, capability_service, feed_performance_service, feeding_program_service, livestock_state_service, milk_service
@@ -327,6 +328,57 @@ def set_milk_routine(payload: MilkRoutineUpdate, db: Session = Depends(get_db), 
                                 collector_currency=payload.collector_currency, second_milking=payload.second_milking)
     db.commit()
     return out
+
+
+# ------------------------------------------- milking schedules (v0.8.31)
+class MilkingScheduleIn(BaseModel):
+    sessions: list[str] = Field(..., min_length=1, max_length=3)
+    effective_from: date
+    group_id: str | None = Field(None, max_length=36)
+    note: str | None = Field(None, max_length=500)
+
+
+class MilkingScheduleEnd(BaseModel):
+    last_day: date
+
+
+def _schedule_dep(db: Session = Depends(get_db), user: models.User = Depends(require_any_permission(perms.MILK_PRODUCTION, perms.SETTINGS))):
+    if not (user_can(db, user, perms.MILK_PRODUCTION, perms.APPROVE) or user_can(db, user, perms.SETTINGS, perms.CONFIGURE)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The milking schedule is set by the farm manager.")
+    return user
+
+
+@router.get("/milking-schedules")
+def list_milking_schedules(db: Session = Depends(get_db), user: models.User = Depends(require_any_permission(perms.MILK_PRODUCTION))) -> dict:
+    """The milkings the farm and its groups are milked at, from which day. Without one, Intelligence
+    infers the routine from the records and marks what rests on it provisional."""
+    from app.services import milking_schedule_service as ms
+
+    return {"sessions": list(ms.SESSIONS), "schedules": ms.list_schedules(db, user.farm_id)}
+
+
+@router.post("/milking-schedules", status_code=status.HTTP_201_CREATED)
+def set_milking_schedule(payload: MilkingScheduleIn, db: Session = Depends(get_db), user: models.User = Depends(_schedule_dep)) -> dict:
+    from app.services import milking_schedule_service as ms
+
+    try:
+        row = ms.set_schedule(db, user, sessions=payload.sessions, effective_from=payload.effective_from, group_id=payload.group_id, note=payload.note)
+    except ms.ScheduleError as e:
+        raise HTTPException(e.status, str(e)) from None
+    db.commit()
+    return ms.to_dict(row)
+
+
+@router.post("/milking-schedules/{schedule_id}/end")
+def end_milking_schedule(schedule_id: str, payload: MilkingScheduleEnd, db: Session = Depends(get_db), user: models.User = Depends(_schedule_dep)) -> dict:
+    from app.services import milking_schedule_service as ms
+
+    try:
+        row = ms.end_schedule(db, user, schedule_id, last_day=payload.last_day)
+    except ms.ScheduleError as e:
+        raise HTTPException(e.status, str(e)) from None
+    db.commit()
+    return ms.to_dict(row)
 
 
 @router.get("/milk-tank/adjustments")

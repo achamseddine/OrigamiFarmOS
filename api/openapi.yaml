@@ -714,10 +714,13 @@ paths:
       tags:
       - intelligence
       summary: Dairy Scenario
-      description: 'What the formula would cost at a price or substitution the manager types in. A what-if
-        only:
+      description: 'What the formula would cost at a price or substitution the manager types in. A cost
+        comparison only:
 
-        the active formula, its versions, prices and orders are untouched (the session cannot write).'
+        the active formula, its versions, prices, stock, orders and feeding programs are untouched (the
+        session
+
+        cannot write), and a substitution is neither nutrient-checked nor approved for use.'
       operationId: dairy_scenario_api_v1_intelligence_dairy_scenario_get
       security:
       - HTTPBearer: []
@@ -14278,6 +14281,91 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/production/milking-schedules:
+    get:
+      tags:
+      - production
+      summary: List Milking Schedules
+      description: 'The milkings the farm and its groups are milked at, from which day. Without one, Intelligence
+
+        infers the routine from the records and marks what rests on it provisional.'
+      operationId: list_milking_schedules_api_v1_production_milking_schedules_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response List Milking Schedules Api V1 Production Milking Schedules Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - production
+      summary: Set Milking Schedule
+      operationId: set_milking_schedule_api_v1_production_milking_schedules_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilkingScheduleIn'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Set Milking Schedule Api V1 Production Milking Schedules Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/production/milking-schedules/{schedule_id}/end:
+    post:
+      tags:
+      - production
+      summary: End Milking Schedule
+      operationId: end_milking_schedule_api_v1_production_milking_schedules__schedule_id__end_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Schedule Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilkingScheduleEnd'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response End Milking Schedule Api V1 Production Milking Schedules  Schedule Id  End
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/production/milk-tank/adjustments:
     get:
       tags:
@@ -24305,6 +24393,46 @@ components:
       description: 'Numbers for some or all of the animals in milk (v0.8.2). Animals not
 
         named keep theirs; the numbers must stay unique on the farm.'
+    MilkingScheduleEnd:
+      properties:
+        last_day:
+          type: string
+          format: date
+          title: Last Day
+      type: object
+      required:
+      - last_day
+      title: MilkingScheduleEnd
+    MilkingScheduleIn:
+      properties:
+        sessions:
+          items:
+            type: string
+          type: array
+          maxItems: 3
+          minItems: 1
+          title: Sessions
+        effective_from:
+          type: string
+          format: date
+          title: Effective From
+        group_id:
+          anyOf:
+          - type: string
+            maxLength: 36
+          - type: 'null'
+          title: Group Id
+        note:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Note
+      type: object
+      required:
+      - sessions
+      - effective_from
+      title: MilkingScheduleIn
     MixSettingsOut:
       properties:
         farm_id:

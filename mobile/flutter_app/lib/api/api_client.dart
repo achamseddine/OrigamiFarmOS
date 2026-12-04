@@ -216,10 +216,11 @@ class ApiClient {
   Uri _uri(String path, Map<String, dynamic>? query) {
     final full = Uri.parse('$baseUrl$path');
     if (query == null || query.isEmpty) return full;
-    final params = <String, String>{...full.queryParameters};
+    // A list is sent as the same name repeated (`price=a:1&price=b:2`).
+    final params = <String, dynamic>{...full.queryParameters};
     for (final entry in query.entries) {
       if (entry.value == null) continue;
-      params[entry.key] = entry.value.toString();
+      params[entry.key] = entry.value is Iterable ? [for (final v in entry.value as Iterable) v.toString()] : entry.value.toString();
     }
     return full.replace(queryParameters: params);
   }
@@ -443,6 +444,14 @@ class ApiClient {
   /// queued in the outbox to be sent later, never answered from the cache.
   /// Offline it fails at once and the screen says so.
   Future<dynamic> askNow(String path, {Object? body}) => send('POST', path, body: body);
+
+  /// A read that is worked out now and never kept for offline (a what-if: an old one would mislead).
+  Future<dynamic> readNow(String path, {Map<String, dynamic>? query}) => send('GET', path, query: query);
+
+  /// A change that must meet the server's current state now (a dated setting a later one may conflict
+  /// with): sent at once, never queued; a retry carries the same key.
+  Future<dynamic> postNow(String path, {Object? body, String? idempotencyKey}) =>
+      send('POST', path, body: body, idempotencyKey: idempotencyKey ?? newIdempotencyKey());
 
   Future<dynamic> _write(String method, String path, {Object? body, Map<String, dynamic>? query}) async {
     final store = _store;

@@ -131,8 +131,11 @@ def _pairs(values: list[str], what: str) -> dict[str, str]:
     out = {}
     for v in values:
         a, sep, b = v.partition(":")
-        if not sep or not a or not b:
+        a, b = a.strip(), b.strip()
+        if not sep or not a or not b or len(a) > 36:
             raise HTTPException(status_code=422, detail=f"{what} must be written id:value")
+        if a in out and out[a] != b:
+            raise HTTPException(status_code=422, detail=f"Two different {what}s were given for {a}")
         out[a] = b
     return out
 
@@ -141,20 +144,18 @@ def _pairs(values: list[str], what: str) -> dict[str, str]:
 def dairy_scenario(formula_version_id: str = Query(..., max_length=36), price: list[str] = Query(default=[]),
                    substitute: list[str] = Query(default=[]), db: Session = Depends(get_db),
                    current_user: models.User = Depends(require_any_permission(perms.FEED_NUTRITION))) -> dict:
-    """What the formula would cost at a price or substitution the manager types in. A what-if only:
-    the active formula, its versions, prices and orders are untouched (the session cannot write)."""
+    """What the formula would cost at a price or substitution the manager types in. A cost comparison only:
+    the active formula, its versions, prices, stock, orders and feeding programs are untouched (the session
+    cannot write), and a substitution is neither nutrient-checked nor approved for use."""
     _dairy_reader(db, current_user)
-    try:
-        prices = {k: float(v) for k, v in _pairs(price, "price").items()}
-    except ValueError:
-        raise HTTPException(status_code=422, detail="price must be feed_product_id:number") from None
-    if any(v < 0 for v in prices.values()):
-        raise HTTPException(status_code=422, detail="A price cannot be negative")
+    if len(price) + len(substitute) > 40:
+        raise HTTPException(status_code=422, detail="Too many changes in one scenario")
+    prices, subs = _pairs(price, "price"), _pairs(substitute, "substitute")
     with read_only_session(db.get_bind()) as ro:
         try:
-            return dairy_intel.scenario(ro, current_user.farm_id, formula_version_id, prices=prices, substitute=_pairs(substitute, "substitute"))
+            return dairy_intel.scenario(ro, current_user.farm_id, formula_version_id, prices=prices, substitute=subs)
         except dairy_intel.ScenarioError as e:
-            raise HTTPException(status_code=404 if "not found" in str(e) else 422, detail=str(e)) from None
+            raise HTTPException(status_code=e.status, detail=str(e)) from None
 
 
 @router.get("/context/animal/{animal_id}")

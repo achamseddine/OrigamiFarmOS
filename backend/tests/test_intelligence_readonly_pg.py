@@ -123,3 +123,109 @@ def test_the_connection_writes_again_after_the_read_session(pg):
         w.close()
     db.expire_all()
     assert db.get(models.Animal, LUNA).name == "Luna II"
+
+
+# --- v0.8.31 ----------------------------------------------------------------------------------------------------
+
+
+def test_the_what_if_refuses_bad_input_inside_the_read_only_transaction(pg):
+    """The what-if's checks (prices, feeds, the feed-usage policy) all run in the read-only session on PostgreSQL."""
+    _db, engine = pg
+    with read_only_session(engine) as ro:
+        active = ro.scalar(select(fm.FeedFormulaVersion.id).where(fm.FeedFormulaVersion.status == "active").limit(1))
+        for prices in ({"fp-barley": "nan"}, {"fp-barley": "inf"}, {"fp-barley": "-1"}, {"fp-barley": "5000"}):
+            with pytest.raises(dairy_intel.ScenarioError):
+                dairy_intel.scenario(ro, FARM, active, prices=prices)
+        with pytest.raises(dairy_intel.ScenarioError) as e:
+            dairy_intel.scenario(ro, FARM, active, prices={"fp-nowhere": "0.2"})
+        assert e.value.status == 404
+        ok = dairy_intel.scenario(ro, FARM, active, prices={"fp-barley": "0.2"})
+        assert ro.scalar(text("SHOW transaction_read_only")) == "on"
+    assert ok["comparison"] == "cost_only" and ok["approved_for_use"] is False and ok["quality"] in ("verified", "provisional", "unavailable")
+
+
+def test_the_herd_litres_are_recounted_in_sql_on_postgresql(pg):
+    _db, engine = pg
+    from app.intelligence.verify import verify
+
+    with read_only_session(engine) as ro:
+        shown = verify(ro, FARM, dairy_intel.insights(ro, FARM))  # as the API shows them
+        found = [f for i in shown for f in i.to_dict()["facts"] if "L recorded" in f["statement"]]
+    assert found and all(f["verified"] == "recounted" for f in found)
+
+
+def test_two_managers_saving_the_first_milking_schedule_at_once_make_one(pg):
+    """The farm row is locked: two first schedules from the same day cannot both be inserted (409 for the second)."""
+    import threading
+    from datetime import timedelta
+
+    from app.domain import milk_models as mm
+    from app.services import farm_time
+    from app.services import milking_schedule_service as ms
+
+    db, engine = pg
+    day = farm_time.today(db, FARM) - timedelta(days=3)
+    factory = sessionmaker(bind=engine)
+    barrier = threading.Barrier(2)
+    outcome: list[str] = []
+
+    def save(sessions):
+        s = factory()
+        try:
+            user = s.scalar(select(models.User).where(models.User.email == "rami@origami.farm"))
+            barrier.wait()
+            ms.set_schedule(s, user, sessions=sessions, effective_from=day)
+            s.commit()
+            outcome.append("saved")
+        except ms.ScheduleError as e:
+            s.rollback()
+            outcome.append(f"refused {e.status}")
+        finally:
+            s.close()
+
+    threads = [threading.Thread(target=save, args=(x,)) for x in (["morning", "evening"], ["morning", "midday", "evening"])]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert sorted(outcome) == ["refused 409", "saved"]
+    db.expire_all()
+    rows = list(db.scalars(select(mm.MilkingSchedule).where(mm.MilkingSchedule.farm_id == FARM)))
+    assert len(rows) == 1 and rows[0].effective_to is None
+    audits = db.scalar(select(func.count(models.AuditLog.id)).where(models.AuditLog.action == "milking_schedule_set"))
+    assert audits == 1
+
+
+def test_the_same_schedule_sent_twice_at_once_is_one_row(pg):
+    """An offline retry and the original arriving together: the second finds the first and returns it."""
+    import threading
+    from datetime import timedelta
+
+    from app.domain import milk_models as mm
+    from app.services import farm_time
+    from app.services import milking_schedule_service as ms
+
+    db, engine = pg
+    day = farm_time.today(db, FARM) - timedelta(days=2)
+    factory = sessionmaker(bind=engine)
+    barrier = threading.Barrier(2)
+    ids: list[str] = []
+
+    def save():
+        s = factory()
+        try:
+            user = s.scalar(select(models.User).where(models.User.email == "rami@origami.farm"))
+            barrier.wait()
+            ids.append(ms.set_schedule(s, user, sessions=["morning", "evening"], effective_from=day).id)
+            s.commit()
+        finally:
+            s.close()
+
+    threads = [threading.Thread(target=save) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert len(ids) == 2 and ids[0] == ids[1]
+    db.expire_all()
+    assert db.scalar(select(func.count(mm.MilkingSchedule.id)).where(mm.MilkingSchedule.farm_id == FARM)) == 1

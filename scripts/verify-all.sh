@@ -65,6 +65,8 @@ merge_check() {
   echo "CONFLICTS with $MAIN_REF:"; sed -n '2,200p' "$LOG_DIR/merge-tree.txt"; return 1
 }
 step "merge check against main branch" merge_check
+# One version for the APK and web labels (VERSION, product/RELEASES.md, the workflows).
+step "release labels from VERSION" bash "$ROOT/scripts/check-release-labels.sh"
 
 # --- 1. Backend ------------------------------------------------------------
 backend_tests() {
