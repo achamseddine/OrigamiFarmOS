@@ -47,6 +47,16 @@ TITLES: list[tuple[str, str]] = [
     (rf"How the last (?P<n>{N}) numbered mixes performed", "أداء آخر {n} خلطات مرقّمة"),
     (rf"(?P<n>{N}) open feed performance alert\(s\)", "{n} تنبيه مفتوح لأداء العلف"),
     (r"Feed cost against the milk", "كلفة العلف مقابل الحليب"),
+    (r"Feed cost per litre cannot be worked out yet", "لا يمكن حساب كلفة العلف لكل لتر بعد"),
+    (rf"Feed cost per litre up (?P<n>{N}) %", "كلفة العلف لكل لتر ارتفعت {n} %"),
+    (rf"Feed cost per litre down (?P<n>{N}) %", "كلفة العلف لكل لتر انخفضت {n} %"),
+    (r"Feed cost per litre is steady", "كلفة العلف لكل لتر مستقرة"),
+    (r"Feed cost per litre: nothing to compare with before", "كلفة العلف لكل لتر: لا شيء للمقارنة به قبلها"),
+    (rf"(?P<n>{N}) cow\(s\) cost more in feed per litre than the herd", "{n} بقرة كلفة علفها لكل لتر أعلى من القطيع"),
+    (r"No cow stands out on feed cost per litre", "لا توجد بقرة تبرز في كلفة العلف لكل لتر"),
+    (rf"(?P<n>{N}) % of the feed fed has a measured intake", "{n} % من العلف المقدَّم كميته المأكولة مقاسة"),
+    (rf"(?P<n>{N}) feed price change\(s\) and supplier difference\(s\)", "{n} تغيّر في أسعار العلف وفروق بين الموردين"),
+    (r"The mix fed to the herd changed", "تغيّرت الخلطة المقدَّمة للقطيع"),
 ]
 
 SUMMARIES: list[tuple[str, str]] = [
@@ -84,6 +94,19 @@ SUMMARIES: list[tuple[str, str]] = [
     (r"Raised by the feed performance engine; each names its evidence\.", "صادرة عن محرك أداء العلف؛ كل تنبيه يذكر أدلته."),
     (rf"(?P<a>{N}) USD of feed per litre over the last (?P<b>{N}) days\.", "{a} دولار علف لكل لتر في آخر {b} أيام."),
     (r"Feed cost per litre cannot be worked out yet\.", "لا يمكن حساب كلفة العلف لكل لتر بعد."),
+    (r"It needs priced feeding records and milk records in the same days\.", "يحتاج إلى سجلات تغذية مسعّرة وسجلات حليب في الأيام نفسها."),
+    (rf"(?P<a>{N}) USD of feed per litre over the last (?P<b>{N}) days against (?P<c>{N}) USD the (?P<d>{N}) before\.",
+     "{a} دولار علف لكل لتر في آخر {b} يومًا مقابل {c} دولار في الـ{d} يومًا السابقة."),
+    (rf"(?P<a>{N}) USD of feed per litre over the last (?P<b>{N}) days; nothing to compare with before\.",
+     "{a} دولار علف لكل لتر في آخر {b} يومًا؛ لا شيء للمقارنة به قبلها."),
+    (rf"Each cow's feed per litre over the last (?P<a>{N}) days against the herd's median of (?P<b>{N}) USD\.",
+     "علف كل بقرة لكل لتر في آخر {a} يومًا مقابل الوسيط في القطيع البالغ {b} دولار."),
+    (r"Feed cost per litre counts what was offered; where intake was weighed, what was eaten and refused is known\.",
+     "كلفة العلف لكل لتر تحسب ما قُدِّم؛ وحيث وُزنت الكمية المأكولة، يُعرف ما أُكل وما رُفض."),
+    (rf"Bought lots of the last (?P<a>{N}) days: each feed's latest price against its previous lot, and its suppliers against each other\.",
+     "الدفعات المشتراة في آخر {a} يومًا: آخر سعر لكل علف مقابل دفعته السابقة، وموردوه مقارنةً ببعضهم."),
+    (rf"A new formula version was fed in the last (?P<a>{N}) days; set beside the herd's milk at the same time, as an association\.",
+     "قُدِّمت نسخة تركيبة جديدة في آخر {a} يومًا؛ وُضعت بجانب حليب القطيع في الوقت نفسه، كارتباط لا كسبب."),
 ]
 
 _TITLES = [(re.compile(rf"^{p}$"), a) for p, a in TITLES]

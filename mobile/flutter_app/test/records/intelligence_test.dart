@@ -146,6 +146,20 @@ void main() {
     expect(find.byKey(const ValueKey('ai-ask-milk')), findsNothing);
   });
 
+  testWidgets('milk against feed on the Milk page: the cost per litre, in the manager view', (tester) async {
+    await open(tester, const IntelligencePanel(what: 'dairy', contextType: 'dairy'), extra: {
+      'GET /intelligence/context/dairy': {
+        'generated_at': now.subtract(const Duration(minutes: 5)).toIso8601String(), 'audience': 'manager',
+        'insights': [
+          {...insight('dairy.economics.herd', 'watch', 'Feed cost per litre up 40 %'),
+            'summary': '0.280 USD of feed per litre over the last 14 days against 0.200 USD the 14 before.'},
+        ],
+      },
+    });
+    expect(find.byKey(const ValueKey('ai-panel-dairy')), findsOneWidget);
+    expect(find.text('Feed cost per litre up 40 %'), findsOneWidget);
+  });
+
   testWidgets('in Arabic', (tester) async {
     final farm = await open(tester, const IntelligenceScreen(), locale: const Locale('ar'), extra: {
       'POST /intelligence/ask': answer('evidence_only'),

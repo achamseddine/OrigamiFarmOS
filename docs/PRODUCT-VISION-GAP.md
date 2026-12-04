@@ -23,7 +23,8 @@ Status: ✅ usable · 🟡 incomplete or disconnected · 🔴 missing
 | Barn-speed entry, QR, offline | ✅ | Quick entry, scan, outbox. Sync feedback per record could be clearer. |
 | Laboratory / quality (milk tests, feed analyses) | 🔴 → ✅ (W5, W13) | Milk (cow, tank), water and feed-lot samples with results, judged against limits, in the feed and the milk-drop investigation. A positive residue now holds the milk (W13). Feed nutrient analyses already existed (lab source). |
 | Documents (invoices, certificates, vet reports) | 🔴 → 🟡 (W7) | Documents attach to 9 kinds of record, kept safely; the tablet card is on animals, health cases and expenses. |
-| Explaining the analyses (ask in EN/AR) | 🔴 → 🟡 (AI-1) | Ask Origami answers milk, feed and stock questions from the records with their evidence; a local model words the answer, checked number by number. No crops, procurement or inventory evidence yet; Arabic wording is weaker. |
+| Explaining the analyses (ask in EN/AR) | 🔴 → 🟡 (AI-1, A1–A3) | Ask Origami answers milk, feed, stock and milk-against-feed questions from the records with their evidence; a local model words the answer, checked number by number and claim by claim (cause, diagnosis, action, directive, animal); every citation is looked up in the farm; fixed Arabic wording for every insight. Reads run in a database-enforced read-only session. No crops, procurement or health/reproduction evidence yet. |
+| Dairy production & feed economics | 🟡 → 🟡+ (B1) | Feed cost per litre and milk value over feed, 14 days against 14, with record completeness; the dearest cows per litre; measured vs offered intake; lot price changes and supplier differences; mix changes beside milk (association only); a read-only price/substitution what-if on the active formula. No nutrient check of a what-if, no per-cow intake from group feedings, no lactation-stage adjustment yet. |
 | Personnel (attendance, payroll) | 🔴 → 🟡 (W9–W12) | Attendance per day, now also clocked in and out by the worker on their own tablet (W12); pay rates, uncovered-duty alerts; hours put on a group, crop cycle, work order or activity and priced at the rate of the day; labour cost per cow, group, crop cycle, work order and cost centre, in cow profitability and crop margin. No payroll run or payslips (a payroll draft is parked unmerged). |
 
 ## Workflow review W1–W6 (2026-12-03, W13)
@@ -62,7 +63,50 @@ Next after W13: milk-drop outcome measured as litres recovered; feed-lot lab fai
     `claude/origami-intelligence`). Next: panels and evidence for crops, procurement and inventory; cross-module
     insights; fixed Arabic sentence templates for the main figures; evaluate `qwen3.5:9b` and a GPU.
 
+14. **Track A (A1–A3) and B1, v0.8.30.** Done (branches `claude/intel-a-hardening`, `claude/intel-b-dairy-economics`).
+    Next: B1 follow-ups (lactation-stage-adjusted comparison, per-group economics, suggestion objects with manager
+    approve/modify/reject routed through the least-cost formulation and procurement workflows); B2 health and
+    reproduction insights; B6 deterministic proactive alerts; physical-tablet and real-farm acceptance runs.
+
 ## Completed workflows
+
+### Track A1–A3 and B1 — Intelligence hardening and milk against feed (v0.8.30)
+- **Farm problem:**
+  - The read-only promise rested on code review alone.
+  - Missing milkings were averaged as low milk, and a gap in the calendar was joined up in the forecast.
+  - The model could word an association as a cause, or say it had done something, as long as its numbers were
+    right.
+  - A manager could not see what the feed costs per litre against the period before, which cows are dearest,
+    which prices moved, or what a cheaper barley would mean for the active formula.
+- **The user can now:**
+  - read herd and cow milk figures that count only complete cow-days and name the missing milkings;
+  - see a cow flagged as "milkings not recorded" instead of a false milk drop;
+  - read insights in fixed Arabic wording with the same numbers;
+  - see which facts are forecasts or possible explanations, and when a fact was withheld because its record could
+    not be found;
+  - as a manager with milk and feed access, see milk against feed on the Milk page and in the workspace, ask about
+    margin and prices in English or Arabic, and try a price or substitution on a formula without changing it.
+- **Rules kept:**
+  - Database-level read-only sessions (PostgreSQL `READ ONLY` transaction, SQLite `query_only`) plus an ORM guard.
+    Only the question and its audit entry are written, after the read.
+  - The what-if writes nothing and says its substitution is not nutrient-checked.
+  - Associations are worded as associations.
+  - Group feed shared per head is stated as an assumption.
+  - Per-litre figures with incomplete milk records say they may be overstated.
+- **Tested:**
+  - `tests/test_intelligence_readonly.py` (31) and `_pg.py` (6 on PostgreSQL 16, now including the dairy
+    insights and the what-if);
+  - `tests/test_intelligence_milk_series.py` (10), `tests/test_intelligence_claims.py` (50),
+    `tests/test_intelligence_dairy.py` (12);
+  - `test/records/intelligence_test.dart` (8);
+  - the bilingual evaluation suite (`app/intelligence/evaluate.py`, 21 questions; results in
+    `docs/evaluations/AI-EVALUATION-2026-12-04.md`).
+- **Not done or not claimed:**
+  - No physical-tablet or real-farm validation was performed.
+  - `qwen3.5:9b` was not run: this container has 4 CPUs and 15 GB of RAM and no GPU.
+  - No suggestion/approval objects yet: the AI recommends in text and the manager acts through the existing
+    workflows.
+
 
 ### AI-1 — Origami Intelligence: Ask Origami and explained insights (branch `claude/origami-intelligence`)
 - **Farm problem:** the analyses existed (milk-drop investigation, feed performance, stock forecasts), but a manager

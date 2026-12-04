@@ -23,9 +23,11 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import normalize_database_url
 from app.core import permissions as perms
 from app.db.base import Base
+from app.domain import feed_models as fm
 from app.domain import models
 from app.domain.registry import import_all
 from app.intelligence import ask as ask_svc
+from app.intelligence import dairy as dairy_intel
 from app.intelligence import feed as feed_intel
 from app.intelligence import milk as milk_intel
 from app.intelligence.readonly import ReadOnlyViolation, read_only_session
@@ -95,12 +97,16 @@ def test_every_intelligence_read_runs_in_a_read_only_transaction(pg):
         assert ro.scalar(text("SHOW transaction_read_only")) == "on"
         herd = milk_intel.herd_insights(ro, FARM)
         feed = feed_intel.insights(ro, FARM)
+        dairy = dairy_intel.insights(ro, FARM)
+        active = ro.scalar(select(fm.FeedFormulaVersion.id).where(fm.FeedFormulaVersion.status == "active").limit(1))
+        what_if = dairy_intel.scenario(ro, FARM, active, prices={"fp-barley": 0.2}, substitute={"fp-dairy-concentrate": "fp-goat-mix"})
         signals_service.collect_signals(ro, FARM)
         signals_service.open_task_signals(ro, FARM)
-        routed = ask_svc.route(ro, FARM, "Why did Luna's milk drop and what does the feed cost?", None, None)
+        routed = ask_svc.route(ro, FARM, "Why did Luna's milk drop, what does the feed cost and what is our margin?", None, None)
         found, _withheld = ask_svc.gather(ro, FARM, full, routed)
     assert any(LUNA in str(i.to_dict()) for i in found)
-    assert isinstance(herd, list) and isinstance(feed, list)
+    assert isinstance(herd, list) and isinstance(feed, list) and isinstance(dairy, list)
+    assert what_if["writes"] == "none" and what_if["cost_per_kg_now"] is not None
 
 
 def test_the_connection_writes_again_after_the_read_session(pg):

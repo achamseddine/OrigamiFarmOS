@@ -1,5 +1,58 @@
 # Releases
 
+## v0.8.30 (2026-12-04) — Intelligence hardening (read-only by the database, honest milk series, checked claims) and milk against feed
+
+**Track A — hardening**
+- **Read-only, enforced by the database.**
+  - Every Intelligence read runs in a session the database itself refuses writes in: a PostgreSQL
+    `READ ONLY` transaction, SQLite `query_only`, and an ORM guard on top.
+  - After the read, only the question and its audit entry may be written.
+  - Tested against injected questions and hostile model replies, in English and Arabic, with a fingerprint of
+    every farm table before and after.
+- **Missing milk is not zero milk.**
+  - A cow-day counts only when every routine milking is recorded; a morning without its evening is left out
+    and named.
+  - Missing calendar days stay gaps in forecasts and backtests; they are never joined up or scored as zero.
+  - A cow whose recorded litres fell only because milkings were not recorded is shown as "milkings not
+    recorded", not as a milk drop (a bug found by the evaluation).
+- **What the model may say.**
+  - The model's wording is not shown when it:
+    - turns an association into a cause;
+    - names a disease no record names;
+    - says it did something, or tells someone to approve, release, pay or change;
+    - names an animal the evidence does not mention;
+    - names a species the evidence does not mention, or misnames the records ("suckling" for milking). These
+      are Arabic errors the 4B model made in the evaluation.
+  - Every fact's cited records are looked up in the farm before it is shown; a fact citing a missing record
+    is withheld and the insight says so.
+  - Each fact is marked as a fact, a forecast or a possible explanation.
+- **Arabic:** every insight title and summary has a fixed Arabic wording with exactly the same numbers. No
+  model translates them.
+
+**Track B1 — milk against feed (managers; needs both milk and feed access)**
+- The last 14 complete days against the 14 before:
+  - feed cost per litre;
+  - milk value less feed per litre;
+  - litres a day.
+  The completeness of the milk records is stated: a missing milking makes each litre look dearer.
+- Cows whose feed cost per litre is above the herd's median. A group feeding is shared equally per head, and
+  this is said.
+- How much of the feed fed had its intake measured (eaten, refused) and how much is "offered" only, an
+  estimate.
+- A feed's latest bought price against its previous lot, and its suppliers against each other.
+- A change of the mix fed, set beside the herd's milk per cow as an association, never a cause.
+- **What-if (read-only):** the active formula's cost per kg and per litre at a price or substitution typed in.
+  Nothing is written, and the nutrients of a substitution are not checked: a balanced draft remains least-cost
+  formulation's job, approved by a person.
+- On the Milk page (an Intelligence panel), in the Intelligence workspace, and in Ask Origami ("margin",
+  "price", "supplier", "ربح", "سعر"…).
+
+**Evaluation:** `docs/evaluations/AI-EVALUATION-2026-12-04.md` (21 questions EN/AR; `qwen3.5:4b` on 4 CPUs; 9B not
+evaluated).
+
+**No migration.** Existing releases and farm data are untouched. Pre-release: not production-ready. Not tested
+on a physical tablet or a real farm.
+
 ## v0.8.29 (2026-12-03) — Origami Intelligence: Ask Origami and explained insights, on a free local model
 
 - **Ask Origami (EN/AR), tablet and web.**

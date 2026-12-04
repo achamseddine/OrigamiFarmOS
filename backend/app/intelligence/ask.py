@@ -34,6 +34,7 @@ from app.intelligence import feed as feed_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
 from app.intelligence import claims as claims_check
+from app.intelligence import dairy as dairy_intel
 from app.intelligence.readonly import audit_only, read_only_session
 from app.intelligence.verify import verify
 from app.repositories.base import ensure_utc, now, write_audit_log
@@ -47,6 +48,8 @@ TOPICS = {
              "حليب", "حليبها", "الحليب", "انتاج", "إنتاج", "ليتر", "حلب", "الخزان"),
     "feed": ("feed", "mix", "ration", "formula", "concentrate", "silage", "ingredient", "supplier", "cost", "efficien", "fed",
              "علف", "العلف", "خلطة", "الخلطة", "عليقة", "مورد", "كلفة", "تكلفة", "أكل", "اكل"),
+    "dairy": ("margin", "profit", "per litre", "per liter", "price", "supplier", "cheaper", "cheapest", "economics", "worth",
+              "ربح", "الربح", "هامش", "سعر", "أسعار", "اسعار", "أرخص", "ارخص", "مربح", "كلفة اللتر"),
     "stock": ("stock", "inventory", "run out", "running out", "short", "order", "buy", "purchase", "left",
               "مخزون", "المخزون", "يخلص", "نقص", "شراء", "نشتري", "طلبية", "باقي"),
 }
@@ -84,7 +87,7 @@ def route(db: Session, farm_id: str, question: str, context_type: str | None, co
     for a in _animals_named(db, farm_id, question):
         if a not in animals:
             animals.append(a)
-    if context_type in ("milk", "feed") and context_type not in topics:
+    if context_type in ("milk", "feed", "dairy") and context_type not in topics:
         topics.append(context_type)
     if not topics and not animals:
         topics = ["milk", "stock"]  # a general question: the herd's milk and what is running short
@@ -146,6 +149,11 @@ def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[lis
                 out += feed_intel.mix_insights(db, farm_id) + feed_intel.economics_insights(db, farm_id)
         else:
             withheld.append("feed")
+    if "dairy" in topics:
+        if _can(perm_map, perms.MILK_PRODUCTION) and _can(perm_map, perms.FEED_NUTRITION):
+            out += dairy_intel.insights(db, farm_id)
+        else:
+            withheld.append("milk against feed")
     return verify(db, farm_id, out), sorted(set(withheld))
 
 

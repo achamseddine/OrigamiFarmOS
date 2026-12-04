@@ -171,6 +171,10 @@ class MilkProductionScreen extends StatelessWidget {
           const MilkHandoverCard(),
           // Origami Intelligence (ADR-011): the herd's trend, forecast and drops.
           const IntelligencePanel(what: 'milk', contextType: 'milk'),
+          // Milk against feed (Track B1): cost per litre, prices, mixes — only
+          // for someone who may see both milk and feed.
+          if (context.watch<AccessProvider>().canView(FarmModule.feedNutrition))
+            const IntelligencePanel(what: 'dairy', contextType: 'dairy'),
           const SizedBox(height: FarmSpacing.md),
           // What is in the tank and the milk sold from it.
           const MilkTankCard(),
