@@ -31,32 +31,76 @@ def _in_milk(db: Session, farm_id: str, lo, hi) -> list[rm.LactationEpisode]:
                            .where((rm.LactationEpisode.ended_at.is_(None)) | (rm.LactationEpisode.ended_at >= lo))))
 
 
+def routine(day_sessions: dict[date, set[str]]) -> frozenset[str]:
+    """The farm's milking routine: the sessions recorded on at least half of the days with any milk record.
+
+    A cow-day is complete only when every one of them is recorded for her; a
+    morning without its evening is a partial day, not a whole one.
+    """
+    if not day_sessions:
+        return frozenset()
+    counts: dict[str, int] = defaultdict(int)
+    for ss in day_sessions.values():
+        for s in ss:
+            counts[s] += 1
+    return frozenset(s for s, c in counts.items() if c * 2 >= len(day_sessions))
+
+
+def _records(db: Session, farm_id: str, lo, hi, animal_id: str | None = None):
+    q = (select(models.MilkRecord.animal_id, models.MilkRecord.session, models.MilkRecord.liters, models.MilkRecord.recorded_at)
+         .join(models.Animal, models.Animal.id == models.MilkRecord.animal_id)
+         .where(models.Animal.farm_id == farm_id, models.MilkRecord.recorded_at >= lo, models.MilkRecord.recorded_at < hi))
+    if animal_id:
+        q = q.where(models.MilkRecord.animal_id == animal_id)
+    return db.execute(q).all()
+
+
+def farm_routine(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> frozenset[str]:
+    tz = farm_time.farm_tz(db, farm_id)
+    _first, _last, lo, hi = farm_time.complete_days(db, farm_id, days)
+    by: dict[date, set[str]] = defaultdict(set)
+    for _aid, session, _l, at in _records(db, farm_id, lo, hi):
+        by[farm_time.local_day(tz, at)].add(session)
+    return routine(by)
+
+
 def herd_days(db: Session, farm_id: str, days: int = HISTORY_DAYS) -> list[dict]:
-    """Per whole farm day: litres, cows recorded, milkings, cows in milk."""
+    """Per whole farm day, from cow-days: a cow-day is complete when every routine milking is recorded.
+
+        liters          every litre recorded that day (complete or not)
+        per_cow         litres per cow over the complete cow-days only — None
+                        when fewer than COVERAGE_OK of the cows in milk are
+                        complete: the day is a gap, never a zero
+        partial_cows    {cow: [the routine milkings missing]}
+        missing_cows    cows in milk with no record at all
+        fully_recorded  every cow in milk complete: the day's total is the herd's
+    """
     tz = farm_time.farm_tz(db, farm_id)
     first, last, lo, hi = farm_time.complete_days(db, farm_id, days)
-    by_day: dict[date, dict] = defaultdict(lambda: {"liters": 0.0, "cows": set(), "milkings": set(), "records": 0})
-    rows = db.execute(select(models.MilkRecord.animal_id, models.MilkRecord.session, models.MilkRecord.liters, models.MilkRecord.recorded_at)
-                      .join(models.Animal, models.Animal.id == models.MilkRecord.animal_id)
-                      .where(models.Animal.farm_id == farm_id, models.MilkRecord.recorded_at >= lo, models.MilkRecord.recorded_at < hi)).all()
-    for aid, session, liters, at in rows:
-        d = farm_time.local_day(tz, at)
-        b = by_day[d]
-        b["liters"] += liters or 0
-        b["cows"].add(aid)
-        b["milkings"].add((aid, session))
-        b["records"] += 1
+    cow_day: dict[date, dict[str, dict]] = defaultdict(lambda: defaultdict(lambda: {"liters": 0.0, "sessions": set(), "records": 0}))
+    for aid, session, liters, at in _records(db, farm_id, lo, hi):
+        c = cow_day[farm_time.local_day(tz, at)][aid]
+        c["liters"] += liters or 0
+        c["sessions"].add(session)
+        c["records"] += 1
+    rt = routine({d: set().union(*(c["sessions"] for c in cows.values())) for d, cows in cow_day.items()})
     episodes = _in_milk(db, farm_id, lo, hi)
     out, d = [], first
     while d <= last:
         dlo, dhi = farm_time.day_bounds(tz, d)
         in_milk = {e.animal_id for e in episodes if ensure_utc(e.started_at) < dhi and (e.ended_at is None or ensure_utc(e.ended_at) >= dlo)}
-        b = by_day.get(d)
-        cows = b["cows"] if b else set()
-        expected = len(in_milk | cows)
-        out.append({"day": d, "liters": round(b["liters"], 2) if b else 0.0, "cows_recorded": len(cows), "cows_in_milk": expected,
-                    "milkings": len(b["milkings"]) if b else 0, "records": b["records"] if b else 0,
-                    "missing_cows": sorted(in_milk - cows), "complete": bool(expected) and len(cows) / expected >= COVERAGE_OK})
+        cows = cow_day.get(d, {})
+        expected = len(in_milk | set(cows))
+        complete = {a: c for a, c in cows.items() if rt and rt <= c["sessions"]}
+        partial = {a: sorted(rt - c["sessions"]) for a, c in cows.items() if a not in complete}
+        usable = bool(expected) and len(complete) / expected >= COVERAGE_OK
+        liters_complete = sum(c["liters"] for c in complete.values())
+        out.append({"day": d, "liters": round(sum(c["liters"] for c in cows.values()), 2), "cows_recorded": len(cows),
+                    "cows_in_milk": expected, "complete_cows": len(complete), "liters_complete": round(liters_complete, 2),
+                    "per_cow": round(liters_complete / len(complete), 3) if usable else None,
+                    "milkings": sum(len(c["sessions"]) for c in cows.values()), "records": sum(c["records"] for c in cows.values()),
+                    "partial_cows": partial, "missing_cows": sorted(in_milk - set(cows)), "routine": sorted(rt),
+                    "complete": usable, "fully_recorded": bool(expected) and len(complete) == expected})
         d += timedelta(days=1)
     return out
 
@@ -72,30 +116,53 @@ def _names(db: Session, ids) -> dict[str, str]:
     return {a.id: a.name for a in db.scalars(select(models.Animal).where(models.Animal.id.in_(ids)))}
 
 
+def _gaps_text(days: list[dict]) -> list[str]:
+    """Each day left out, and why, in the farm's words."""
+    out = []
+    for r in days:
+        if r["complete"]:
+            continue
+        if not r["cows_in_milk"]:
+            out.append(f"{r['day'].isoformat()}: no cow in milk")
+        else:
+            out.append(f"{r['day'].isoformat()}: {r['complete_cows']} of {r['cows_in_milk']} cows fully recorded")
+    return out
+
+
 def herd_insights(db: Session, farm_id: str) -> list[Insight]:
     days = herd_days(db, farm_id)
     generated = now()
     recent, base = days[-RECENT_DAYS:], days[-(RECENT_DAYS + BASELINE_DAYS):-RECENT_DAYS]
-    per_cow = lambda rows: [r["liters"] / r["cows_recorded"] for r in rows if r["complete"] and r["cows_recorded"]]  # noqa: E731
+    per_cow = lambda rows: [r["per_cow"] for r in rows if r["per_cow"] is not None]  # noqa: E731
     r_pc, b_pc = per_cow(recent), per_cow(base)
-    r_herd = _avg([r["liters"] for r in recent if r["complete"]])
+    full_recent = [r["liters"] for r in recent if r["fully_recorded"]]
+    r_herd = _avg(full_recent)
     expected = sum(r["cows_in_milk"] for r in recent)
-    present = sum(r["cows_recorded"] for r in recent)
-    names = _names(db, {a for r in recent for a in r["missing_cows"]})
-    missing = [f"{r['day'].isoformat()}: {', '.join(names.get(a, a) for a in r['missing_cows'])}" for r in recent if r["missing_cows"]]
+    present = sum(r["complete_cows"] for r in recent)
+    partial_n = sum(len(r["partial_cows"]) for r in recent)
+    missing_n = sum(len(r["missing_cows"]) for r in recent)
+    names = _names(db, {a for r in recent for a in (*r["missing_cows"], *r["partial_cows"])})
+    missing = []
+    for r in recent:
+        parts = [f"{names.get(a, a)} (no record)" for a in r["missing_cows"]]
+        parts += [f"{names.get(a, a)} ({', '.join(m)} missing)" for a, m in r["partial_cows"].items()]
+        if parts:
+            missing.append(f"{r['day'].isoformat()}: {', '.join(parts)}")
+    rt = days[-1]["routine"] if days else []
     out: list[Insight] = []
     window = f"{recent[0]['day'].isoformat()} to {recent[-1]['day'].isoformat()}" if recent else ""
     records = [{"type": "milk_records", "farm_id": farm_id, "from": days[0]["day"].isoformat() if days else None,
                 "to": days[-1]["day"].isoformat() if days else None}]
+    cow_day_rule = (f"A cow-day counts only when every routine milking ({', '.join(rt) or 'none recorded yet'}) is recorded; "
+                    f"a farm day counts when at least {int(COVERAGE_OK * 100)} % of the cows in milk have a complete cow-day.")
 
     # 1. Trend: litres per cow, recent week against the two weeks before.
     if not r_pc or len(b_pc) < 5:
         out.append(Insight(
             key="milk.herd.trend", domain="milk", title="Not enough milk records to judge the herd's trend",
-            summary=f"{len(r_pc)} complete day(s) in the last {RECENT_DAYS} and {len(b_pc)} in the {BASELINE_DAYS} before; "
-                    f"a day is complete when at least {int(COVERAGE_OK * 100)} % of the cows in milk have a record.",
-            severity="watch", facts=[Fact(f"{present} of {expected} cow-days in the last {RECENT_DAYS} days have a milk record.", records=records, kind="completeness")],
-            completeness=completeness(expected, present, missing, "cow-days"),
+            summary=f"{len(r_pc)} complete day(s) in the last {RECENT_DAYS} and {len(b_pc)} in the {BASELINE_DAYS} before. " + cow_day_rule,
+            severity="watch", facts=[Fact(f"{present} of {expected} cow-days in the last {RECENT_DAYS} days are fully recorded.", records=records, kind="completeness")],
+            completeness=completeness(expected, present, missing, "complete cow-days"),
             uncertainty=uncertainty("high", ["Too few complete days to compare."]),
             actions=[{"kind": "record", "text": "Record every cow at every milking for a week."}], method="litres per recorded cow, complete days only",
             generated_at=generated))
@@ -109,7 +176,11 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
         if change is not None:
             facts.append(Fact(f"Change: {change:+.1f} % per cow.", round(change, 1), "%", records, kind="change"))
         if r_herd is not None:
-            facts.append(Fact(f"Herd total on complete days of the last week: {r_herd:.1f} L per day.", round(r_herd, 1), "L/day", records))
+            facts.append(Fact(f"Herd total on the {len(full_recent)} fully recorded day(s) of the last week: {r_herd:.1f} L per day.",
+                              round(r_herd, 1), "L/day", records))
+        else:
+            facts.append(Fact("No day of the last week has every cow fully recorded, so no herd total is given: a partial total is not the herd's.",
+                              kind="completeness", records=records))
         reasons = []
         if len(r_pc) < RECENT_DAYS:
             reasons.append(f"{RECENT_DAYS - len(r_pc)} day(s) of the last week left out for missing records.")
@@ -126,24 +197,29 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
             key="milk.herd.trend", domain="milk", title=title,
             summary=f"{r_avg:.1f} L per cow per day in the last week against {b_avg:.1f} L in the two weeks before ({change:+.1f} %).",
             severity="act" if drop else "info", facts=facts,
-            assumptions=["Litres per recorded cow, so a cow without a record does not count as a cow giving nothing.",
-                         f"Only days on which at least {int(COVERAGE_OK * 100)} % of the cows in milk were recorded."],
-            completeness=completeness(expected, present, missing, "cow-days"),
+            assumptions=["Litres per cow over complete cow-days only: a cow without a record does not count as a cow giving nothing, "
+                         "and a cow with only some of her milkings recorded does not count as a whole day.", cow_day_rule],
+            completeness=completeness(expected, present, missing, "complete cow-days"),
             uncertainty=uncertainty("low" if not reasons else "moderate", reasons or ["Every day of both periods is complete."]),
-            actions=actions, method="mean litres per recorded cow per farm day, last 7 complete days against the 14 before",
+            actions=actions, method="litres per cow over complete cow-days per farm day, last 7 days against the 14 before; days without enough complete cow-days left out",
             generated_at=generated))
 
-    # 2. Forecast: the herd per cow, chosen by backtest, times the cows in milk now.
-    series = per_cow(days)
+    # 2. Forecast: the herd per cow on its calendar (days that are gaps stay gaps), chosen by backtest, times the cows in milk now.
+    series = [r["per_cow"] for r in days]
+    observed = sum(v is not None for v in series)
+    gap_days = _gaps_text(days)
     f = fc.forecast(series)
     in_milk_now = days[-1]["cows_in_milk"] if days else 0
+    gap_fact = Fact(f"{len(days) - observed} of the last {len(days)} days have too few complete cow-days and are left out as gaps — "
+                    "not counted as zero, and the days either side are not joined up.", len(days) - observed, "days", records, kind="completeness")
     if f is None:
+        why = fc.why_not(series) or "The backtest could not score any method."
         out.append(Insight(
             key="milk.herd.forecast", domain="milk", title="No milk forecast yet",
-            summary=f"A forecast needs at least {fc.MIN_POINTS} complete days of records; there are {len(series)}.",
-            facts=[Fact(f"{len(series)} complete day(s) of herd milk records in the last {HISTORY_DAYS} days.", len(series), "days", records, kind="completeness")],
-            completeness=completeness(len(days), len(series), unit="complete days"),
-            uncertainty=uncertainty("high", ["Too short a history."]), method="none", generated_at=generated))
+            summary=why,
+            facts=[Fact(f"{observed} complete day(s) of herd milk records in the last {HISTORY_DAYS} days.", observed, "days", records, kind="completeness"), gap_fact],
+            completeness=completeness(len(days), observed, gap_days, unit="complete days"),
+            uncertainty=uncertainty("high", [why]), method="none", generated_at=generated))
     else:
         herd_next = round(sum(f.values) / len(f.values) * in_milk_now, 1)
         per_cow_next = round(sum(f.values) / len(f.values), 1)
@@ -151,20 +227,28 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
             Fact(f"Forecast for the next {f.horizon} days: {per_cow_next:.1f} L per cow per day.", per_cow_next, "L/cow/day", records, kind="forecast"),
             Fact(f"With the {in_milk_now} cows in milk now: about {herd_next:.1f} L per day for the herd.", herd_next, "L/day", records, kind="forecast"),
             Fact(f"Method chosen by backtest: {f.method.replace('_', ' ')}; on the last {f.backtest_origins} week(s) it was off by "
-                 f"{f.mae:.1f} L per cow per day on average.", f.mae, "L/cow/day", [{"type": "backtest", "candidates": f.candidates}], kind="method"),
+                 f"{f.mae:.1f} L per cow per day on average, scored on recorded days only.", f.mae, "L/cow/day",
+                 [{"type": "backtest", "candidates": f.candidates}], kind="method"),
         ]
         if f.error_range is not None:
             facts.append(Fact(f"Four in five of those past forecasts were within {f.error_range:.1f} L per cow per day.", f.error_range, "L/cow/day", kind="range"))
-        level = "low" if (f.mape or 99) < 5 and f.points >= 28 else "moderate" if (f.mape or 99) < 15 else "high"
+        if f.gaps:
+            facts.append(gap_fact)
+        reasons = [f"Backtest mean error {f.mape:.1f} % on {f.points} complete days." if f.mape is not None else "Backtest error unknown."]
+        if f.gaps:
+            reasons.append(f"{f.gaps} day(s) of the {f.calendar_days} are gaps.")
+        level = ("low" if (f.mape or 99) < 5 and f.points >= 28 and f.gaps <= f.calendar_days * 0.1
+                 else "moderate" if (f.mape or 99) < 15 and f.gaps <= f.calendar_days * 0.3 else "high")
         out.append(Insight(
             key="milk.herd.forecast", domain="milk", title=f"Next week: about {herd_next:.0f} L a day",
             summary=f"{per_cow_next:.1f} L per cow per day for {in_milk_now} cows in milk, ±{f.error_range or f.mae:.1f} L per cow from past accuracy.",
             facts=facts,
             assumptions=["The cows in milk now stay in milk next week (no calving or drying off is modelled).",
-                         "Next week behaves like the recent past: a change of feed, weather or health is not foreseen."],
-            completeness=completeness(len(days), len(series), unit="complete days"),
-            uncertainty=uncertainty(level, [f"Backtest mean error {f.mape:.1f} % on {f.points} complete days." if f.mape is not None else "Backtest error unknown."]),
-            method=f"backtested baselines ({', '.join(f.candidates)}), best: {f.method}", generated_at=generated))
+                         "Next week behaves like the recent past: a change of feed, weather or health is not foreseen.",
+                         "Days without enough complete cow-days are gaps in the calendar, not zero and not skipped over."],
+            completeness=completeness(len(days), observed, gap_days, unit="complete days"),
+            uncertainty=uncertainty(level, reasons),
+            method=f"backtested baselines on the farm-day calendar ({', '.join(f.candidates)}), best: {f.method}", generated_at=generated))
 
     # 3. Cows whose milk fell: the milk investigation's own findings.
     drops = mi.milk_drop_signals(db, farm_id)
@@ -182,48 +266,75 @@ def herd_insights(db: Session, farm_id: str) -> list[Insight]:
             actions=[{"kind": "open", "text": f"Open {s.title.split(chr(39))[0]}'s investigation", "entity_type": "animal", "entity_id": s.entity_id} for s in drops[:5]],
             method="milk investigation (W4) per cow in milk", generated_at=generated))
 
-    # 4. Missing records, said as missing.
+    # 4. Missing and partial records, said as such.
     if missing:
+        title = " and ".join(x for x in (f"{missing_n} cow-day(s) without a milk record" if missing_n else "",
+                                          f"{partial_n} with a milking missing" if partial_n else "") if x) + " this week"
         out.append(Insight(
-            key="milk.records.missing", domain="milk", title=f"{expected - present} cow-day(s) without a milk record this week",
-            summary="Missing records are not zero milk: these days are left out of every average and forecast.",
+            key="milk.records.missing", domain="milk", title=title[0].upper() + title[1:],
+            summary="Missing records are not zero milk, and a morning without its evening is not a whole day: these cow-days are left out of every average and forecast.",
             severity="watch", facts=[Fact(m, kind="missing", records=records) for m in missing[:7]],
-            completeness=completeness(expected, present, missing, "cow-days"),
-            uncertainty=uncertainty("low", ["Counted from the records and the cows in milk."]),
+            completeness=completeness(expected, present, missing, "complete cow-days"),
+            uncertainty=uncertainty("low", ["Counted from the records, the farm's milking routine and the cows in milk."]),
             actions=[{"kind": "record", "text": "Complete the missing milk records, or record why a cow was not milked."}],
-            method="cows in milk (lactation episodes) without a milk record that farm day", generated_at=generated))
+            method="cows in milk (lactation episodes) without every routine milking recorded that farm day", generated_at=generated))
     return out
 
 
-def cow_series(db: Session, animal: models.Animal, days: int = HISTORY_DAYS) -> list[dict]:
+def cow_series(db: Session, animal: models.Animal, days: int = HISTORY_DAYS, rt: frozenset[str] | None = None) -> list[dict]:
+    """Her farm days: litres, the milkings recorded and whether the day is complete (every routine milking)."""
     tz = farm_time.farm_tz(db, animal.farm_id)
     first, last, lo, hi = farm_time.complete_days(db, animal.farm_id, days)
+    rt = farm_routine(db, animal.farm_id, days) if rt is None else rt
     by: dict[date, dict] = defaultdict(lambda: {"liters": 0.0, "sessions": set()})
-    for r in db.scalars(select(models.MilkRecord).where(models.MilkRecord.animal_id == animal.id, models.MilkRecord.recorded_at >= lo,
-                                                        models.MilkRecord.recorded_at < hi)):
-        d = farm_time.local_day(tz, r.recorded_at)
-        by[d]["liters"] += r.liters or 0
-        by[d]["sessions"].add(r.session)
+    for _aid, session, liters, at in _records(db, animal.farm_id, lo, hi, animal.id):
+        d = farm_time.local_day(tz, at)
+        by[d]["liters"] += liters or 0
+        by[d]["sessions"].add(session)
     out, d = [], first
     while d <= last:
         b = by.get(d)
-        out.append({"day": d.isoformat(), "liters": round(b["liters"], 2) if b else None, "milkings": len(b["sessions"]) if b else 0})
+        out.append({"day": d.isoformat(), "liters": round(b["liters"], 2) if b else None, "milkings": len(b["sessions"]) if b else 0,
+                    "complete": bool(b) and bool(rt) and rt <= b["sessions"],
+                    "missing_milkings": sorted(rt - b["sessions"]) if b else sorted(rt)})
         d += timedelta(days=1)
     return out
+
+
+def _compare_with_herd(series: list[dict], herd: list[dict], days: int = BASELINE_DAYS) -> tuple[float, float, int] | None:
+    """Her mean and the rest of the herd's per-cow mean over the same complete days of the last [days].
+
+    Only days she is complete and the herd day counts; her own litres are
+    taken out of the herd's. None when fewer than 5 days match.
+    """
+    herd_by = {r["day"].isoformat(): r for r in herd}
+    pairs = []
+    for s in series[-days:]:
+        r = herd_by.get(s["day"])
+        if s["complete"] and r and r["per_cow"] is not None and r["complete_cows"] > 1:
+            pairs.append((s["liters"], (r["liters_complete"] - s["liters"]) / (r["complete_cows"] - 1)))
+    if len(pairs) < 5:
+        return None
+    return sum(p[0] for p in pairs) / len(pairs), sum(p[1] for p in pairs) / len(pairs), len(pairs)
 
 
 def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
     generated = now()
     inv = mi.investigate(db, animal)
-    series = cow_series(db, animal)
-    recorded = [s for s in series if s["liters"] is not None]
+    herd = herd_days(db, animal.farm_id)
+    rt = frozenset(herd[-1]["routine"]) if herd else frozenset()
+    series = cow_series(db, animal, rt=rt)
+    recorded = [s for s in series if s["complete"]]
+    partial = [s for s in series if s["liters"] is not None and not s["complete"]]
+    gaps = [f"{s['day']}: " + (f"{', '.join(s['missing_milkings'])} missing" if s["liters"] is not None else "no record")
+            for s in series if not s["complete"]]
     rec = [{"type": "milk_records", "animal_id": animal.id, "from": series[0]["day"] if series else None, "to": series[-1]["day"] if series else None}]
     out: list[Insight] = []
     if inv["status"] == "insufficient_data":
         out.append(Insight(key=f"milk.cow.{animal.id}", domain="milk", subject={"type": "animal", "id": animal.id},
                            title=f"Not enough records to judge {animal.name}'s milk", summary=inv["unknowns"][0], severity="watch",
-                           facts=[Fact(f"{len(recorded)} of the last {len(series)} days have a milk record for {animal.name}.", len(recorded), "days", rec, "completeness")],
-                           completeness=completeness(len(series), len(recorded), unit="days"),
+                           facts=[Fact(f"{len(recorded)} of the last {len(series)} days have every milking recorded for {animal.name}.", len(recorded), "days", rec, "completeness")],
+                           completeness=completeness(len(series), len(recorded), gaps, unit="complete days"),
                            uncertainty=uncertainty("high", ["Too few days recorded."]),
                            actions=[{"kind": a["kind"], "text": a["text"]} for a in inv["actions"]], method="milk investigation (W4)", generated_at=generated))
     else:
@@ -236,6 +347,11 @@ def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
                               records=[{"type": "milk_investigation", "path": f"/animals/{animal.id}/milk-investigation"}]))
         for u in inv["unknowns"]:
             facts.append(Fact(f"Unknown: {u}", kind="unknown"))
+        cmp = _compare_with_herd(series, herd)
+        if cmp is not None:
+            mine, theirs, n = cmp
+            facts.append(Fact(f"On the same {n} complete day(s) of the last {BASELINE_DAYS}, she gave {mine:.1f} L a day; the rest of the herd {theirs:.1f} L per cow.",
+                              round(mine - theirs, 1), "L/day", rec + [{"type": "milk_records", "farm_id": animal.farm_id}], "comparison"))
         drop = inv["status"] == "drop"
         out.append(Insight(
             key=f"milk.cow.{animal.id}", domain="milk", subject={"type": "animal", "id": animal.id},
@@ -243,26 +359,43 @@ def cow_insights(db: Session, animal: models.Animal) -> list[Insight]:
             summary=f"{inv['recent_avg_l']} L per day against {inv['baseline_avg_l']} L ({inv['change_pct']:+.1f} %).",
             severity="act" if drop else "info", facts=facts,
             assumptions=["Whole farm days only; today is not counted until it is over."],
-            completeness=completeness(len(series), len(recorded), unit="days"),
+            completeness=completeness(len(series), len(recorded), gaps, unit="complete days"),
             uncertainty=uncertainty("moderate" if inv["explanations"] or inv["unknowns"] else "low",
                                     (["Explanations are associations in time from her records, ranked by how well the records support them; not a diagnosis."]
                                      if inv["explanations"] else []) + inv["unknowns"][:2] or ["Her records are complete for both periods."]),
             actions=[{"kind": a["kind"], "text": a["text"]} for a in inv["actions"]], method="milk investigation (W4): last 3 whole days against the 14 before",
             generated_at=generated))
-    y = [s["liters"] for s in recorded]
+    # Her calendar: a day is her litres only when every milking is recorded; otherwise a gap (not zero, not skipped over).
+    y = [s["liters"] if s["complete"] else None for s in series]
     f = fc.forecast(y)
-    if f is not None:
+    if f is None:
+        why = fc.why_not(y) or "The backtest could not score any method."
+        out.append(Insight(
+            key=f"milk.cow.{animal.id}.forecast", domain="milk", subject={"type": "animal", "id": animal.id},
+            title=f"No milk forecast for {animal.name} yet", summary=why,
+            facts=[Fact(f"{len(recorded)} of the last {len(series)} days have every milking recorded for {animal.name}; "
+                        f"{len(partial)} have a milking missing.", len(recorded), "days", rec, "completeness")],
+            completeness=completeness(len(series), len(recorded), gaps, unit="complete days"),
+            uncertainty=uncertainty("high", [why]), method="none", generated_at=generated))
+    else:
         avg = round(sum(f.values) / len(f.values), 1)
+        facts = [Fact(f"Forecast for the next {f.horizon} days: {avg:.1f} L per day.", avg, "L/day", rec, "forecast"),
+                 Fact(f"Method chosen by backtest: {f.method.replace('_', ' ')}; mean error {f.mae:.1f} L per day on past weeks, scored on her complete days only.",
+                      f.mae, "L/day", [{"type": "backtest", "candidates": f.candidates}], "method")]
+        if f.gaps:
+            facts.append(Fact(f"{f.gaps} of the last {f.calendar_days} days are gaps ({len(partial)} with a milking missing): left out, not counted as zero.",
+                              f.gaps, "days", rec, "completeness"))
+        reasons = [f"Backtest mean error {f.mape:.1f} %." if f.mape is not None else "Backtest error unknown."]
+        if f.gaps:
+            reasons.append(f"{f.gaps} of {f.calendar_days} days are gaps.")
         out.append(Insight(
             key=f"milk.cow.{animal.id}.forecast", domain="milk", subject={"type": "animal", "id": animal.id},
             title=f"{animal.name} next week: about {avg:.1f} L a day",
-            summary=f"From {f.points} recorded days; past forecasts were off by {f.mae:.1f} L a day on average.",
-            facts=[Fact(f"Forecast for the next {f.horizon} days: {avg:.1f} L per day.", avg, "L/day", rec, "forecast"),
-                   Fact(f"Method chosen by backtest: {f.method.replace('_', ' ')}; mean error {f.mae:.1f} L per day on past weeks.", f.mae, "L/day",
-                        [{"type": "backtest", "candidates": f.candidates}], "method")],
-            assumptions=["Recorded days only; days without a record are left out, not counted as zero.",
+            summary=f"From {f.points} complete days; past forecasts were off by {f.mae:.1f} L a day on average.",
+            facts=facts,
+            assumptions=["Complete days only (every routine milking recorded); other days are gaps in the calendar, not zero and not skipped over.",
                          "No change of lactation stage, feed or health is foreseen."],
-            completeness=completeness(len(series), len(recorded), unit="days"),
-            uncertainty=uncertainty("moderate" if (f.mape or 99) < 15 else "high", [f"Backtest mean error {f.mape:.1f} %." if f.mape is not None else "Backtest error unknown."]),
-            method=f"backtested baselines, best: {f.method}", generated_at=generated))
+            completeness=completeness(len(series), len(recorded), gaps, unit="complete days"),
+            uncertainty=uncertainty("moderate" if (f.mape or 99) < 15 and f.gaps <= f.calendar_days * 0.3 else "high", reasons),
+            method=f"backtested baselines on her farm-day calendar, best: {f.method}", generated_at=generated))
     return out
