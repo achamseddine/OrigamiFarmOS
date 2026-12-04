@@ -122,6 +122,16 @@ waits in the outbox and says so. A vet review is marked "The vet decides": only 
 **The server needs migrations `b2d4f6a8c0e1`** (`milking_schedules`) **and `c4e6f8a0b2d3`** (`intelligence_suggestions`, `intelligence_suggestion_events`): new tables only; nothing existing is changed.
 Pre-release: not production-ready. Not tested on a physical tablet or a real farm.
 
+**Build labels.** Track A was merged first (merge commit `003523a`).
+- **No APK was built from it.** GitHub refused `build-apk.yml` without running it: its release text, one line per
+  release since v0.7, had passed GitHub's 21,000-character limit for a string with expressions.
+- **Its web build carries Track A only.**
+- **The fix:**
+  - the APK body now lists the last three releases and links these notes;
+  - `scripts/check-release-labels.sh` fails a build, and `verify-all.sh`, when the body passes 15,000
+    characters.
+- **The builds to use for v0.8.31 are those from the Track B merge.**
+
 ## v0.8.30 (2026-12-04) — Intelligence hardening (read-only by the database, honest milk series, checked claims) and milk against feed
 
 **Track A — hardening**

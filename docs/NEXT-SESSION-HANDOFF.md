@@ -35,6 +35,11 @@
     - The Arabic wording that was shown has errors no check catches.
     - **Open finding:** `llama-server` memory grew from 4.4 to 9.5 GB over 33 answers. Measure it on the farm
       server before relying on the model there.
+- **v0.8.31 builds:**
+  - From the Track A merge (`003523a`): no APK, because GitHub refused `build-apk.yml` over the 21,000-character
+    expression limit of its release body. Its web build carries Track A only.
+  - Use the builds from the Track B merge.
+  - Keep the APK body short: the label check fails above 15,000 characters.
 - **Releases from now on:**
   - Bump `VERSION` and add the top section of `product/RELEASES.md` and the APK body's first line in the same commit.
   - `scripts/check-release-labels.sh` (run by `verify-all.sh` and by both build workflows) fails otherwise.

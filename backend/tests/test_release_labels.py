@@ -57,6 +57,30 @@ def test_an_apk_body_about_another_release_fails(repo):
     assert r.returncode == 1 and "APK release body" in r.stderr
 
 
+def test_an_apk_body_too_long_for_github_fails(repo):
+    """v0.8.31: a body of 20,979 characters made GitHub refuse build-apk.yml; no APK was built."""
+    wf = repo / ".github/workflows/build-apk.yml"
+    version = (repo / "VERSION").read_text().strip()
+    line = f"- **v{version}:**"
+    text = wf.read_text()
+    i = text.index(line)
+    indent = text[text.rindex("\n", 0, i) + 1:i]
+    filler = "".join(f"\n{indent}- **v0.0.{n}:** {'an old release line. ' * 20}" for n in range(60))
+    eol = text.index("\n", i)
+    wf.write_text(text[:eol] + filler + text[eol:])
+    r = _check(repo)
+    assert r.returncode == 1 and "APK release body is" in r.stderr
+
+
+def test_the_apk_body_is_measured_and_well_under_the_limit(repo):
+    """The measurement sees the real body (not 0) and the real body passes."""
+    import re
+    script = (repo / "scripts/check-release-labels.sh").read_text()
+    awk = re.search(r"awk '(.*?)' \"\$apk\"", script, re.S).group(1)
+    out = subprocess.run(["awk", awk, str(repo / ".github/workflows/build-apk.yml")], capture_output=True, text=True)
+    assert 2000 < int(out.stdout.strip()) <= 15000, out.stdout
+
+
 def test_a_malformed_version_fails(repo):
     (repo / "VERSION").write_text("v0.8\n")
     r = _check(repo)

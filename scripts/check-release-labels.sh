@@ -7,7 +7,8 @@
 #   1. VERSION is MAJOR.MINOR.PATCH;
 #   2. the newest section of product/RELEASES.md is that version;
 #   3. the APK release body's first "what is new" line is that version;
-#   4. no tag_name or name line of either workflow hardcodes a version.
+#   4. no tag_name or name line of either workflow hardcodes a version;
+#   5. the APK release body is short enough for GitHub to accept the workflow.
 # Prints "release=<version>" and "series=<major.minor>" for $GITHUB_OUTPUT.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,6 +24,13 @@ apk="$root/.github/workflows/build-apk.yml"
 web="$root/.github/workflows/build-web.yml"
 first="$(grep -m1 -oE '^\s+- \*\*v[0-9]+\.[0-9]+\.[0-9]+:\*\*' "$apk" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
 [[ "$first" == "$version" ]] || fail "the APK release body's first line is v$first; VERSION says $version"
+
+# 5. the APK release body stays well under GitHub's 21,000-character limit on a string with
+#    expressions (the body grew a line per release until v0.8.31's build was refused unparsed).
+body_chars="$(awk '/^ +body: \|$/ {on=1; ind=match($0, /[^ ]/); next}
+  on && NF && match($0, /[^ ]/) <= ind {on=0}
+  on {n += length($0) + 1} END {print n + 0}' "$apk")"
+(( body_chars <= 15000 )) || fail "the APK release body is $body_chars characters; keep it under 15000 (GitHub refuses 21000 with its expressions): move old releases out"
 
 for wf in "$apk" "$web"; do
   if grep -nE '^\s+(tag_name|name):.*v[0-9]+\.[0-9]+\.[0-9]+' "$wf"; then
