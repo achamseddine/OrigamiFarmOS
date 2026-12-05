@@ -84,6 +84,10 @@ class IntelligenceSuggestion(Base):
         CheckConstraint("version >= 1", name="ck_intelligence_suggestions_version"),
         Index("uq_intelligence_suggestions_fingerprint", "farm_id", "fingerprint", unique=True),
         Index("ix_intelligence_suggestions_farm_status", "farm_id", "status", "created_at"),
+        # v0.8.32: one open suggestion per kind and subject, held by the database (d6f8a0b2c4e5).
+        Index("uq_intelligence_suggestions_one_open", "farm_id", "kind", "subject_type", "subject_id", unique=True,
+              sqlite_where=text("status = 'open'"), postgresql_where=text("status = 'open'")),
+        Index("ix_intelligence_suggestions_root", "farm_id", "root_key"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -119,6 +123,12 @@ class IntelligenceSuggestion(Base):
     follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     outcome: Mapped[str | None] = mapped_column(String(30), nullable=True)
     outcome_detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    # v0.8.32: the person who looks after the subject, when the records name one; the underlying event the finding
+    # comes from (findings with one root are one suggestion), and those connected findings.
+    responsible_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", name="fk_intelligence_suggestions_responsible_user"),
+                                                            nullable=True)
+    root_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    related: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

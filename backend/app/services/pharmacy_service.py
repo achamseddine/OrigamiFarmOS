@@ -221,25 +221,39 @@ def lot_expired(lot: pm.InventoryLot, at: datetime | None = None) -> bool:
     return d is not None and d.use_by_after_opening is not None and ensure_utc(d.use_by_after_opening) <= at
 
 
+def effective_lot_status(lot: pm.InventoryLot, at: datetime | None = None) -> str:
+    """The lot's status as of `at`, worked out without changing it: expiry and depletion are facts."""
+    if lot.status == "active" and lot_expired(lot, at):
+        return "expired"
+    if lot.status == "active" and lot.quantity_on_hand <= 0.0005:
+        return "depleted"
+    if lot.status == "depleted" and lot.quantity_on_hand > 0.0005:
+        return "active"
+    return lot.status
+
+
 def refresh_lot_status(lot: pm.InventoryLot, at: datetime | None = None) -> None:
     """Expiry and depletion are facts, reflected on read (as feed lots do),
     so a lot that expired overnight is ineligible this morning untouched.
-    The quality status (INVENTORY-SCHEMA §3) follows."""
-    if lot.status == "active" and lot_expired(lot, at):
-        lot.status = "expired"
-    elif lot.status == "active" and lot.quantity_on_hand <= 0.0005:
-        lot.status = "depleted"
-    elif lot.status == "depleted" and lot.quantity_on_hand > 0.0005:
-        lot.status = "active"
-    lot.quality_status = QUALITY_FOR_STATUS.get(lot.status, "RELEASED")
+    The quality status (INVENTORY-SCHEMA §3) follows. Only changed values are
+    set, so a lot whose status still holds is not touched."""
+    status = effective_lot_status(lot, at)
+    quality = QUALITY_FOR_STATUS.get(status, "RELEASED")
+    if lot.status != status:
+        lot.status = status
+    if lot.quality_status != quality:
+        lot.quality_status = quality
 
 
-def ineligibility(lot: pm.InventoryLot, at: datetime | None = None) -> str | None:
-    """Why this lot does not count (§7), or None when it is eligible."""
-    refresh_lot_status(lot, at)
-    if lot.status in ("quarantined", "blocked", "recalled", "expired"):
-        return lot.status
-    if lot.status == "depleted" or lot.quantity_on_hand <= 0:
+def ineligibility(lot: pm.InventoryLot, at: datetime | None = None, *, persist: bool = True) -> str | None:
+    """Why this lot does not count (§7), or None when it is eligible. With persist=False (Origami Intelligence's
+    read-only session) the status is worked out and nothing on the lot is set."""
+    if persist:
+        refresh_lot_status(lot, at)
+    status = effective_lot_status(lot, at)
+    if status in ("quarantined", "blocked", "recalled", "expired"):
+        return status
+    if status == "depleted" or lot.quantity_on_hand <= 0:
         return "depleted"
     d = lot.medicine
     if d is not None:
@@ -624,9 +638,11 @@ def lot_dict(db: Session, lot: pm.InventoryLot) -> dict:
 
 
 # ------------------------------------------------------------------ stock
-def stock_breakdown(db: Session, product: pm.MedicineProduct, *, location_id: str | None = None, warning_days: int = 60, at: datetime | None = None) -> dict:
+def stock_breakdown(db: Session, product: pm.MedicineProduct, *, location_id: str | None = None, warning_days: int = 60, at: datetime | None = None,
+                    persist: bool = True) -> dict:
     """On hand against eligible (§7), with every excluded quantity named
-    and the expiry picture the dashboard shows (§10)."""
+    and the expiry picture the dashboard shows (§10). persist=False reads
+    only (no lot status is refreshed on the row)."""
     at = at or now()
     out = {"on_hand": 0.0, "eligible": 0.0, "eligible_before_reservations": 0.0, "reserved": 0.0, "quarantined": 0.0, "blocked": 0.0, "recalled": 0.0, "expired": 0.0,
            "storage_exception": 0.0, "lot_count": 0, "eligible_lot_count": 0, "earliest_expiry": None, "expiring_quantity": 0.0, "expiring_lots": []}
@@ -639,7 +655,7 @@ def stock_breakdown(db: Session, product: pm.MedicineProduct, *, location_id: st
             continue
         out["on_hand"] += qty
         out["lot_count"] += 1
-        why = ineligibility(lot, at)
+        why = ineligibility(lot, at, persist=persist)
         if why is None:
             out["eligible"] += qty
             out["eligible_lot_count"] += 1

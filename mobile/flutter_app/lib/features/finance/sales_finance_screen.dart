@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../intelligence/intelligence_panel.dart';
 import '../../core/i18n/strings.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
@@ -130,6 +131,9 @@ class _SalesFinanceScreenState extends State<SalesFinanceScreen> {
               HeroAction(key: const ValueKey('finance-report'), icon: FarmIcon.report, label: context.t('rpFinanceReport'), onPressed: () => openReport(context, 'finance')),
           ],
         ),
+        // Origami Intelligence (v0.8.32): gross and contribution margins, net profit only when no cost is missing,
+        // the month before and cost lines well above usual.
+        if (access.canSeeProfitLoss) const IntelligencePanel(what: 'finance', contextType: 'finance'),
       ],
       labels: [for (final t in tabs) context.t(_labels[t]!)],
       selected: tabs.indexOf(tab),

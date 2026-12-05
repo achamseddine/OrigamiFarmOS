@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
+import '../data/local/local_store.dart';
 
 /// Origami Intelligence (ADR-011): the farm server's analysis of its own
 /// records. Every number in it was computed by the server's services; a
@@ -143,6 +144,41 @@ class IntelligenceProvider extends ChangeNotifier {
   bool isVet = false;
   String? suggestionsError;
 
+  /// v0.8.32: suggestions with a decision still in this device's outbox (after a restart too), so the same
+  /// suggestion is not decided twice offline; and those whose queued decision the server refused (409), in its words.
+  Set<String> waitingDecision = {};
+  Map<String, String> refusedDecision = {};
+  static final _decisionPath = RegExp(r'^/intelligence/suggestions/([^/]+)/decision$');
+
+  /// The suggestions with a decision waiting in [items], and those whose decision the server refused.
+  @visibleForTesting
+  static (Set<String>, Map<String, String>) decisionsIn(Iterable<OutboxItem> items) {
+    final waiting = <String>{};
+    final refused = <String, String>{};
+    for (final item in items) {
+      final m = _decisionPath.firstMatch(item.path);
+      if (item.method != 'POST' || m == null) continue;
+      if (item.status == OutboxStatus.failed) {
+        refused[m.group(1)!] = item.lastError ?? '';
+      } else {
+        waiting.add(m.group(1)!);
+      }
+    }
+    return (waiting, refused);
+  }
+
+  Future<void> _decisionsFromOutbox() async {
+    final store = _api.store;
+    if (store == null || !store.available) return;
+    try {
+      final (waiting, refused) = decisionsIn(await store.outbox());
+      waitingDecision = waiting;
+      refusedDecision = refused;
+    } catch (_) {
+      // The outbox could not be read: the sync panel still lists what waits.
+    }
+  }
+
   /// The open suggestions (kept for offline: shown with what was last downloaded).
   Future<void> loadSuggestions() async {
     try {
@@ -156,6 +192,7 @@ class IntelligenceProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       suggestionsError = e.message;
     }
+    await _decisionsFromOutbox();
     notifyListeners();
   }
 
@@ -163,6 +200,9 @@ class IntelligenceProvider extends ChangeNotifier {
   /// `client_ref`: sent twice it is one decision, and if the suggestion changed meanwhile the server
   /// refuses it (409) and the person decides again.
   Future<Map<String, dynamic>> decide(Map<String, dynamic> s, String action, {String? note, Map<String, dynamic>? changes}) async {
+    // One decision per suggestion waits on this device: a second tap (or a second person on the same tablet
+    // after a restart) does not queue another that the server would only refuse.
+    if (waitingDecision.contains('${s['id']}')) return {'queued': true, 'already_waiting': true};
     final ref = 'sg-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 30)}';
     final body = await _api.post('/intelligence/suggestions/${s['id']}/decision', body: {
       'action': action,
@@ -172,7 +212,11 @@ class IntelligenceProvider extends ChangeNotifier {
       'changes': ?changes,
     });
     final out = Map<String, dynamic>.from(body as Map);
-    if (out['queued'] != true) {
+    refusedDecision.remove('${s['id']}');
+    if (out['queued'] == true) {
+      waitingDecision = {...waitingDecision, '${s['id']}'};
+      notifyListeners();
+    } else {
       final updated = out['suggestion'] is Map ? Map<String, dynamic>.from(out['suggestion'] as Map) : null;
       suggestions = [
         for (final x in suggestions)

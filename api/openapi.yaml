@@ -658,6 +658,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/intelligence/context/crops:
+    get:
+      tags:
+      - intelligence
+      summary: Crops Context
+      description: Crop and greenhouse cycles against comparable cycles. Never changes an irrigation or
+        fertiliser programme.
+      operationId: crops_context_api_v1_intelligence_context_crops_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Crops Context Api V1 Intelligence Context Crops Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/context/supply:
+    get:
+      tags:
+      - intelligence
+      summary: Supply Context
+      description: What to buy soon and what it would cost. Orders nothing, moves no stock, pays nothing.
+      operationId: supply_context_api_v1_intelligence_context_supply_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Supply Context Api V1 Intelligence Context Supply Get
+      security:
+      - HTTPBearer: []
+  /api/v1/intelligence/context/finance:
+    get:
+      tags:
+      - intelligence
+      summary: Finance Context
+      description: Margins from the posted books; a net profit only when no cost is known to be missing.
+      operationId: finance_context_api_v1_intelligence_context_finance_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Finance Context Api V1 Intelligence Context Finance Get
+      security:
+      - HTTPBearer: []
   /api/v1/intelligence/context/health:
     get:
       tags:

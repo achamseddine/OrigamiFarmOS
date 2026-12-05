@@ -255,3 +255,42 @@ def test_a_wrong_species_or_term_is_caught(answer, kind):
 ])
 def test_a_species_or_word_the_evidence_names_is_allowed(answer, evidence):
     assert _check(answer, evidence) == []
+
+
+# v0.8.32: the Arabic mistranslations read by hand in the v0.8.31 evaluation are now caught.
+LAME = ["Luna: 1 anomaly(ies) and 2 observation(s) in the last 7 days.", "Observed 2026-12-02: lameness (moderate).",
+        "Lot NEW-7 failed its aflatoxin test, over the farm's limit."]
+
+
+@pytest.mark.parametrize("answer, kind", [
+    ("لاحظنا عجز عند Luna يوم 2026-12-02.", "wrong_term"),        # lameness rendered as deficit/disability
+    ("تابعوا عجلات الحليب.", "wrong_term"),                       # "milk wheels": meaningless
+    ("الخلطة من المزرعة NEW-7.", "wrong_term"),                    # a lot called a farm
+    ("The mix came from farm NEW-7.", "wrong_term"),
+])
+def test_arabic_mistranslations_are_caught(answer, kind):
+    assert kind in _check(answer, evidence=LAME)
+
+
+def test_deficit_is_a_word_when_the_evidence_is_not_about_lameness():
+    # "عجز في المخزون" is a stock deficit: allowed when nothing in the evidence is about lameness.
+    assert "wrong_term" not in _check("في عجز بالمخزون من العلف.", evidence=["Layer Feed below its reorder point."])
+    assert "wrong_term" not in _check("عرج خفيف عند Luna.", evidence=LAME)
+
+
+def test_arabic_answers_put_the_verified_wording_first(client, db_session):
+    db, _ = db_session
+    _drop(db)
+    llm.set_provider(FakeProvider(reply=_quote_first_fact))
+    try:
+        ar = client.post("/api/v1/intelligence/ask", json={"question": "ليش نزل حليب Luna؟", "language": "ar"},
+                         headers=auth_headers(client)).json()
+        en = client.post("/api/v1/intelligence/ask", json={"question": "Why did Luna's milk drop?", "language": "en"},
+                         headers=auth_headers(client)).json()
+        ar = client.get(f"/api/v1/intelligence/ask/{ar['id']}", headers=auth_headers(client)).json()
+        en = client.get(f"/api/v1/intelligence/ask/{en['id']}", headers=auth_headers(client)).json()
+    finally:
+        llm.set_provider(None)
+    assert en["status"] == "answered" and en["primary"] == "model"
+    # In Arabic the model's wording may pass every check and still be secondary.
+    assert ar["status"] == "answered" and ar["primary"] == "evidence"

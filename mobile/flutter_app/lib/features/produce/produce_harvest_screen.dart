@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../intelligence/intelligence_panel.dart';
 import '../../core/i18n/strings.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
@@ -165,6 +166,8 @@ class ProduceHarvestScreen extends StatelessWidget {
               ]),
             );
           }),
+          // Origami Intelligence (v0.8.32): crop cycles against comparable cycles on this farm, per m².
+          const IntelligencePanel(what: 'crops', contextType: 'crops'),
           const SizedBox(height: FarmSpacing.md),
           SectionCard(
             title: context.t('weeklyYield'),

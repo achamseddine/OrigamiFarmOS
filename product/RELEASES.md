@@ -1,5 +1,58 @@
 # Releases
 
+## v0.8.32 (2026-12-05) — Farm-wide suggestions: crops, buying, money and chains across modules; model memory limits; Arabic records first
+
+**Migration:** `d6f8a0b2c4e5` (suggestions gain a responsible person, an investigation key and related findings; one
+open suggestion per finding is enforced by a partial unique index). Pre-release: not production-ready; not tested
+on a physical tablet, on the real farm, or against a hosted service.
+
+**Track A — reliability**
+- **Backend CI** (run 47396898239, opentelemetry-api 1.46.0) fixed in v0.8.31's follow-up: tested versions pinned in
+  `backend/constraints.txt`; telemetry is not disabled and no test is skipped.
+- **Model memory.** Ollama's runner keeps saved prompt states per request slot (up to 32, about 50 MB each for this
+  model): a cache with a ceiling, multiplied by parallel slots, released when the model unloads. Read from the
+  runner's log and memory behaviour, not measured over days on a farm server.
+  - New safeguards: `FARMOS_LLM_KEEP_ALIVE` (default 15m, sent with each request), `FARMOS_LLM_MIN_FREE_MB` (default
+    1500: below it no wording is asked of the model; the records' answer stands), `FARMOS_LLM_MAX_MODEL_MB` (off by
+    default: above it the model is unloaded after the answer).
+  - `/intelligence/status` reports `memory`: free and total memory, the model server's resident memory, the
+    loaded models and when they unload, the limits and warnings.
+  - Operator settings (`OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, systemd `MemoryMax`):
+    `docs/AI-LOCAL-MODEL.md`.
+- **Arabic.** The verified records' wording is shown first in Arabic, and the model's wording follows, marked
+  secondary, even when it passed every check (`primary: "evidence"`). New wrong-word checks: lameness as "عجز"
+  (only when the evidence is about lameness), "عجلات", a lot code called a farm.
+- **Offline decisions.** One decision per suggestion waits on a device: a second is not queued, also after a
+  restart (read from the outbox). A queued decision the server refused (409) is shown on its card in the server's
+  words; the refused request stays in the sync panel.
+- **Read-only.** Every new read path (crops, stock, money, chains, drafts) runs in the database-enforced read-only
+  session, tested on PostgreSQL 16. A medicine lot's expiry status is now judged without being written back (it was
+  written during a read before, which the guard refused).
+
+**Track B — farm-wide intelligence (advisory only; accepting opens the existing workflow)**
+- **Crops and greenhouses** (`/intelligence/context/crops`; Produce & Harvest page): yield, cost and water per m²,
+  margin, and a cycle well below this farm's comparable cycles of the same crop, with the differences recorded. No
+  outside benchmark. No irrigation recorded is "not recorded", never 0. Programmes are never changed.
+- **Buying and stock** (`/intelligence/context/supply`; Feed inventory page): feed, medicines and farm inputs below
+  the minimum or reorder point, or that will not last their lead time; the quote Origami would look at first and its
+  expected cost; a cheaper quote; use much faster than usual. "Request this purchase" sends a purchase request to
+  the manager (the ordinary approval). No order, stock change or payment is made by a suggestion or its acceptance.
+- **Money** (`/intelligence/context/finance`; Finance page, with the profit-and-loss right): gross margin and
+  contribution margin; net profit only when no cost is missing (otherwise the missing costs are named); the month
+  before; cost lines well above usual. A month with too few cost lines to compare is said so. No payroll is posted
+  and no expense is created.
+- **Chains across modules:** a feed lot that failed its test followed to the mixes, output lots, feedings, animals
+  and groups that took it, and the milk of those animals; a dearer feed followed to the dairy's feed cost; faster
+  use brought forward to a purchase. Each says "links in the records, not a proven cause".
+- **Suggestions** carry evidence, uncertainty, an action, its impact, a responsible role and person (from the work
+  responsibilities), and a measured follow-up. Findings with one root (a lot, an item) are one investigation: the
+  lead carries the others as related; a vet review stays the vet's, linked to it. Today's Priorities raises a lot's
+  investigation once, joined with that lot's lab result as one situation.
+- Ask Origami routes crop, finance and trace questions; withheld modules are named.
+
+**Behaviour changed:** on a farm where a feed lot failed its test, the per-cow milk checks and the herd
+investigation it explains are no longer separate suggestions; they are listed inside the lot's investigation.
+
 ## v0.8.31 (2026-12-04) — Milk against feed made honest on a mixed farm; milking schedules; a what-if; suggestions a person decides; early warnings
 
 **Backend CI after the merge (2026-12-05).** Backend tests run 47396898239 on `cdcdc3e` failed 876 tests: CI installed

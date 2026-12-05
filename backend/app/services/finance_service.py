@@ -798,7 +798,8 @@ def profit_loss(db: Session, farm_id: str, start: date | None, end: date | None)
         return _month(ensure_utc(at).astimezone(tz).date())
 
     months = {k: {"month": k, "revenue": 0.0, "revenue_by_activity": defaultdict(float), "costs": 0.0, "cost_lines": defaultdict(float),
-                  "costs_by_activity": defaultdict(float), "cash_in": 0.0, "cash_out": 0.0} for k in _months(start, end)}
+                  "costs_by_activity": defaultdict(float), "lines_by_activity": defaultdict(lambda: defaultdict(float)),
+                  "cash_in": 0.0, "cash_out": 0.0} for k in _months(start, end)}
 
     def add_cost(at: datetime, line: str, activity: str, amount: float) -> None:
         mo = months.get(month_of(at))
@@ -807,6 +808,7 @@ def profit_loss(db: Session, farm_id: str, start: date | None, end: date | None)
         mo["costs"] += amount
         mo["cost_lines"][line] += amount
         mo["costs_by_activity"][activity] += amount
+        mo["lines_by_activity"][activity][line] += amount
 
     def add_cash(at: datetime | None, key: str, amount: float) -> None:
         if at is None:
@@ -900,7 +902,11 @@ def profit_loss(db: Session, farm_id: str, start: date | None, end: date | None)
         row = {"month": k, "revenue": round(mo["revenue"], 2), "costs": round(mo["costs"], 2), "profit": round(profit, 2),
                "cash_in": round(mo["cash_in"], 2), "cash_out": round(mo["cash_out"], 2), "net_cash": round(mo["cash_in"] - mo["cash_out"], 2),
                "revenue_by_activity": {a: round(v, 2) for a, v in mo["revenue_by_activity"].items() if round(v, 2)},
-               "cost_lines": {line: round(v, 2) for line, v in mo["cost_lines"].items() if round(v, 2)}}
+               "cost_lines": {line: round(v, 2) for line, v in mo["cost_lines"].items() if round(v, 2)},
+               # v0.8.32: each activity's cost lines, so a margin can be split into direct and other costs.
+               "costs_by_activity": {a: round(v, 2) for a, v in mo["costs_by_activity"].items() if round(v, 2)},
+               "cost_lines_by_activity": {a: {line: round(v, 2) for line, v in lines.items() if round(v, 2)}
+                                          for a, lines in mo["lines_by_activity"].items() if any(round(v, 2) for v in lines.values())}}
         rows.append(row)
         for key in ("revenue", "costs", "cash_in", "cash_out"):
             totals[key] += mo[key]

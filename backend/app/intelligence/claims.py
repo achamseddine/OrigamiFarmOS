@@ -25,7 +25,8 @@ Arabic, sentence by sentence:
     species      a species the evidence does not mention ("الإبل", camels,
                  for her cows) — seen in the 4B model's Arabic.
     wrong_term   a word that misnames the records ("الرضعات", suckling, for
-                 milkings) unless the evidence itself uses it.
+                 milkings; since v0.8.32 "عجز" for lameness, "عجلات", and a lot
+                 code called a farm) unless the evidence itself uses it.
     profit       "profit" said of a figure that is not one (v0.8.31): milk
                  value less feed cost is not profit, and nothing Origami
                  computes is the farm's net profit. Allowed when the
@@ -107,8 +108,17 @@ _SPECIES = {k: _words(v) for k, v in SPECIES.items()}
 # The English words in the evidence that make a species "mentioned" (a layer feed is a chickens' feed).
 SPECIES_EVIDENCE = {"camel": ("camel",), "goat": ("goat",), "sheep": ("sheep", "ewe", "lamb"), "horse": ("horse", "mare", "foal"),
                     "chicken": ("chicken", "hen", "poultry", "layer", "broiler"), "pig": ("pig", "swine", "sow")}
-# (wrong words, marker, what the records say): caught unless the evidence itself uses the marker.
-WRONG_TERMS = [(_words(["suckl\\w*", "رضاعة", "رضعات", "رضعة", "الرضاعة"]), "suckl", "milking")]
+# (wrong words, marker, what the records say, only when the evidence has): caught unless the evidence itself uses
+# the marker. v0.8.32 adds the Arabic mistranslations read by hand in the v0.8.31 evaluation: lameness as "عجز"
+# (deficit, disability; only when the evidence is about lameness, since "عجز" is also a stock deficit) and the
+# meaningless "عجلات" (wheels).
+WRONG_TERMS = [
+    (_words(["suckl\\w*", "رضاعة", "رضعات", "رضعة", "الرضاعة"]), "suckl", "milking", None),
+    (_words(["عجز"]), "عجز", "lameness (عرج)", "lame"),
+    (_words(["عجلات", "عجلة", "wheels?"]), "wheel", "no such thing on the farm", None),
+]
+# A lot or mix code called a farm ("المزرعة NEW-7", "farm NEW-7") when the evidence calls it a lot.
+LOT_AS_FARM = re.compile(r"(?:المزرعة|مزرعة|\bfarm)\s+([A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+)", re.IGNORECASE)
 
 
 PROFIT = _words(["(?:net\\s+)?profits?", "profitab\\w*", "ربح", "ربحه", "أرباح", "ارباح", "ربحية", "صافي\\s+الربح", "الربح\\s+الصافي"])
@@ -148,10 +158,14 @@ def check(answer: str, *, evidence_texts: list[str], cited_texts_for, farm_anima
         m = PROFIT.search(s)
         if m and not PROFIT_OK.search(s):
             found.append({"kind": "profit", "text": f"{m.group(0)} (milk value less feed cost is not profit)"})
-        for rx, marker, right in WRONG_TERMS:
+        for rx, marker, right, when in WRONG_TERMS:
             m = rx.search(s)
-            if m and marker not in ev_lower:
+            if m and marker not in ev_lower and (when is None or when in ev_lower):
                 found.append({"kind": "wrong_term", "text": f"{m.group(0)} (the records say {right})"})
+        for m in LOT_AS_FARM.finditer(s):
+            code = m.group(1).lower()
+            if f"lot {code}" in ev_lower or f"lot #{code}" in ev_lower:
+                found.append({"kind": "wrong_term", "text": f"{m.group(0)} (the records say lot {m.group(1)})"})
     if farm_animals:
         low = (answer or "").lower()
         for key, name in farm_animals.items():

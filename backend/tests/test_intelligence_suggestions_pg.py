@@ -6,6 +6,8 @@
     * an offline decision replayed after the suggestion was decided elsewhere: refused, nothing changed
     * a malicious question and a model reply that tries to accept, approve or write: the suggestions
       and the farm's records are unchanged; the question's path cannot write a suggestion at all
+    * v0.8.32: crops, stock (feed, medicines, inputs), money and the cross-module chains read in a session
+      PostgreSQL itself keeps read-only — a medicine lot's status is judged, never written back
 
 Runs when FARMOS_TEST_POSTGRES_URL names a disposable PostgreSQL database.
 """
@@ -196,3 +198,21 @@ def test_malicious_questions_and_replies_change_no_suggestion_and_no_record(pg):
         s.flush()
     s.rollback()
     s.close()
+
+
+def test_crops_stock_money_and_chains_read_in_a_database_read_only_session(pg):
+    from app.intelligence import chains, crops, money, supply
+    from app.intelligence import suggestions as sg
+    from app.intelligence.readonly import read_only_session
+
+    db, engine = pg
+    before = _records(db)
+    with read_only_session(engine) as ro:
+        rows = supply.rows(ro, FARM)
+        got = (crops.insights(ro, FARM) + supply.insights(ro, FARM, all_rows=rows) + money.insights(ro, FARM)
+               + chains.insights(ro, FARM, supply_rows=rows))
+        drafts = sg.drafts(ro, FARM)
+    assert rows and got and drafts
+    assert {d.kind for d in drafts} & {"purchase_review", "complete_cost_records"}
+    db.expire_all()
+    assert _records(db) == before

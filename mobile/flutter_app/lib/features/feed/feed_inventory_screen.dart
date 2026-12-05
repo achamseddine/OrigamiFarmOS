@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../intelligence/intelligence_panel.dart';
 import '../../core/i18n/strings.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/farm_icon_map.dart';
@@ -129,6 +130,8 @@ class _FeedInventoryScreenState extends State<FeedInventoryScreen> {
             ];
             return Wrap(spacing: FarmSpacing.md, runSpacing: FarmSpacing.md, children: [for (final c2 in cards) SizedBox(width: w, child: c2)]);
           }),
+          // Origami Intelligence (v0.8.32): what to buy soon, its expected cost, cheaper quotes, faster use.
+          const IntelligencePanel(what: 'supply', contextType: 'stock'),
           const SizedBox(height: FarmSpacing.md),
           if (canCount) ...[
             Wrap(spacing: 8, runSpacing: 8, children: [

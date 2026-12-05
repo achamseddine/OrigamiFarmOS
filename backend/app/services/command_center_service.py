@@ -203,7 +203,11 @@ def personnel_signals(db: Session, farm_id: str) -> list:
 # Suggestions (v0.8.31 B4) raised only where no other source already says the same thing: a cow's milk drop and her
 # missing milkings are milk_drop items already, so only the vet reviews, the herd investigations and the follow-ups
 # measured as not improved come in here; a vet review joins her other findings as one situation (connect()).
-SUGGESTION_SIGNAL_KINDS = ("vet_review", "herd_shared_cause")
+# v0.8.32: a feed lot's investigation (who ate a lot that failed its test, the milk drops folded into it) is raised
+# too; with the lot's lab result it is one situation about the lot (connect()).
+SUGGESTION_SIGNAL_KINDS = ("vet_review", "herd_shared_cause", "lot_exposure_check")
+_SIGNAL_TITLES = {"vet_review": "Vet review suggested", "herd_shared_cause": "Herd milk investigation",
+                  "lot_exposure_check": "Feed lot investigation"}
 FOLLOW_UP_DAYS = 7
 
 
@@ -215,13 +219,15 @@ def suggestion_signals(db: Session, farm_id: str) -> list:
                                                                 im.IntelligenceSuggestion.status == "open",
                                                                 im.IntelligenceSuggestion.kind.in_(SUGGESTION_SIGNAL_KINDS))):
         vet = sg.kind == "vet_review"
+        lot = sg.subject_type == "feed_lot"
         out.append(_signal(
             source_type="ai_suggestion", source_id=sg.id, module_code=perms.ANIMAL_HEALTH if vet else perms.AI_INTELLIGENCE,
             notification_type="ai_suggestion",
-            title=(f"Vet review suggested — {sg.subject_label}" if vet else f"Herd milk investigation — {sg.subject_label}"),
+            title=f"{_SIGNAL_TITLES[sg.kind]} — {sg.subject_label}",
             description=f"{sg.issue[:220]} Suggested, not done: {('the vet decides' if vet else 'the manager decides')}.",
-            priority="high" if vet else "medium", entity_type="animal" if sg.subject_type == "animal" else "intelligence_suggestion",
-            entity_id=sg.subject_id if sg.subject_type == "animal" else sg.id,
+            priority="high" if vet or lot else "medium",
+            entity_type=sg.subject_type if sg.subject_type in ("animal", "feed_lot") else "intelligence_suggestion",
+            entity_id=sg.subject_id if sg.subject_type in ("animal", "feed_lot") else sg.id,
             metadata={"suggestion_id": sg.id, "kind": sg.kind, "version": sg.version, "requires_vet": sg.requires_vet}))
     since = now() - timedelta(days=FOLLOW_UP_DAYS)
     for sg in db.scalars(select(im.IntelligenceSuggestion).where(im.IntelligenceSuggestion.farm_id == farm_id,
@@ -251,6 +257,9 @@ SOURCES = (approval_signals, held_milk_signals, maintenance_signals, reproductio
 # and what the situation costs — so a screen shows one situation, and acting
 # on the situation acts on each finding in it.
 CONNECTED = "animal_findings"
+# Findings are connected per animal and, since v0.8.32, per feed lot (its lab result and who ate it). Ids are UUIDs,
+# so one key space serves both.
+_CONNECTABLE = ("animal", "feed_lot")
 
 
 def _related(s) -> dict:
@@ -264,7 +273,7 @@ def connect(signals: list) -> list:
 
     by_animal: dict[str, list] = defaultdict(list)
     for s in signals:
-        if s.entity_type == "animal" and s.kind == "alert" and s.entity_id:
+        if s.entity_type in _CONNECTABLE and s.kind == "alert" and s.entity_id:
             by_animal[str(s.entity_id)].append(s)
     for animal_id, group in by_animal.items():
         if len(group) < 2:
@@ -273,7 +282,8 @@ def connect(signals: list) -> list:
         lead, others = ordered[0], ordered[1:]
         drop = next((x for x in group if x.source_type == "milk_drop"), None)
         hub = drop or lead
-        why = "Her milk drop may be connected to: " if drop is not None else "Also about this animal: "
+        why = ("Her milk drop may be connected to: " if drop is not None
+               else "Also about this lot: " if lead.entity_type == "feed_lot" else "Also about this animal: ")
         situation = {
             "id": f"{CONNECTED}:{animal_id}", "lead": f"{lead.source_type}:{lead.source_id}", "size": len(group),
             "title": f"{lead.title} (+{len(others)} related)"[:300],
@@ -291,7 +301,7 @@ def children(signals: list, item_id: str) -> list:
     if not item_id.startswith(CONNECTED + ":"):
         return []
     animal_id = item_id.split(":", 1)[1]
-    return [s for s in signals if s.entity_type == "animal" and s.kind == "alert" and str(s.entity_id) == animal_id]
+    return [s for s in signals if s.entity_type in _CONNECTABLE and s.kind == "alert" and str(s.entity_id) == animal_id]
 
 
 # ------------------------------------------------------------------ actions

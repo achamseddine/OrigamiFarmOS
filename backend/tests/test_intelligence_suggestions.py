@@ -26,6 +26,7 @@ from sqlalchemy import delete, func, select
 
 from app.domain import health_models as hm
 from app.domain import intelligence_models as im
+from app.domain import lab_models as lb
 from app.domain import models
 from app.intelligence import ask
 from app.intelligence.readonly import ReadOnlyViolation, audit_only, audit_scope
@@ -46,9 +47,22 @@ def _farm_records(db) -> dict:
     return {t: v for t, v in _farm(db).items() if t not in OWN}
 
 
-@pytest.fixture()
-def suggested(client, herd_drop):
-    db, *_ = herd_drop
+# v0.8.32: the herd_drop farm's lot NEW-7 also failed its aflatoxin test. With that lab result, Luna's and Clover's
+# milk checks and the herd investigation are folded into one investigation of the lot (test_intelligence_v0832.py and
+# test_a_failed_lot_leads_one_investigation below). The decision mechanics here are about the v0.8.31 suggestions
+# standing alone, so the fixture is the same farm without that lab result. The demo farm's own stock, crop and money
+# suggestions are left out of the counts (LIVESTOCK).
+LIVESTOCK = {"milk_drop_check", "vet_review", "herd_shared_cause", "complete_milk_records", "lot_exposure_check"}
+
+
+def _without_lab(db, lot):
+    for sample in db.scalars(select(lb.LabSample).where(lb.LabSample.subject_id == lot.id)):
+        db.execute(delete(lb.LabResult).where(lb.LabResult.sample_id == sample.id))
+        db.delete(sample)
+    db.commit()
+
+
+def _lame_and_refresh(client, db):
     for d in (2, 3):
         db.add(models.Observation(id=new_id(), farm_id=FARM, entity_type="animal", entity_id=LUNA, observation_type="lameness",
                                   severity="moderate", observed_at=_at(db, d, 9), observer_id="user-worker-1"))
@@ -58,6 +72,23 @@ def suggested(client, herd_drop):
     assert r.status_code == 200, r.text
     assert _farm_records(db) == before, "storing suggestions changed a farm record"
     return db, r.json()
+
+
+@pytest.fixture()
+def suggested(client, herd_drop):
+    db, _old, _new, lot = herd_drop
+    _without_lab(db, lot)
+    return _lame_and_refresh(client, db)
+
+
+@pytest.fixture()
+def suggested_with_lab(client, herd_drop):
+    db, *_ = herd_drop
+    return _lame_and_refresh(client, db)
+
+
+def _livestock(client, email="rami@origami.farm"):
+    return [s for s in _list(client, email) if s["kind"] in LIVESTOCK]
 
 
 def _list(client, email="rami@origami.farm", status="open"):
@@ -77,9 +108,9 @@ def _decide(client, s, action, *, email="rami@origami.farm", ref=None, version=N
 
 def test_refresh_stores_complete_suggestions_once_and_changes_nothing_else(client, suggested):
     db, out = suggested
-    assert out["created"] == 4, out
-    kinds = sorted((s["kind"], s["subject_id"]) for s in _list(client))
+    kinds = sorted((s["kind"], s["subject_id"]) for s in _livestock(client))
     assert kinds == sorted([("milk_drop_check", LUNA), ("milk_drop_check", CLOVER), ("vet_review", LUNA), ("herd_shared_cause", FARM)])
+    stored = out["created"]
     for s in _list(client):
         for k in ("issue", "proposed_action", "evidence", "sources", "assumptions", "uncertainty", "responsible_role", "expected_outcome",
                   "follow_up_days", "workflow", "baseline"):
@@ -92,9 +123,9 @@ def test_refresh_stores_complete_suggestions_once_and_changes_nothing_else(clien
     # Read again: nothing new, nothing doubled.
     again = client.post(f"{API}/intelligence/suggestions/refresh", headers=auth_headers(client)).json()
     assert again["created"] == 0 and again["expired"] == 0
-    assert db.scalar(select(func.count()).select_from(im.IntelligenceSuggestion)) == 4
+    assert db.scalar(select(func.count()).select_from(im.IntelligenceSuggestion)) == stored == len(_list(client))
     new_events = db.scalars(select(models.Event).where(models.Event.entity_type == "intelligence_suggestion")).all()
-    assert len(new_events) == 4 and {e.event_type for e in new_events} == {"intelligence_suggestion_created"}
+    assert len(new_events) == stored and {e.event_type for e in new_events} == {"intelligence_suggestion_created"}
 
 
 def test_accept_hands_back_the_workflow_and_changes_no_farm_record(client, suggested):
@@ -160,7 +191,7 @@ def test_only_the_veterinarian_accepts_a_vet_review(client, suggested):
     # The manager may still add a note or change the action; the vet decides.
     assert _decide(client, s, "modify", note="Vet due Tuesday").status_code == 200
     mine = _list(client, VET)
-    assert [x["kind"] for x in mine] == ["vet_review"]  # the vet sees the veterinary ones only
+    assert [x["kind"] for x in mine] == ["vet_review"]  # the vet sees the veterinary ones only (no stock, crops or money)
     r = _decide(client, mine[0], "accept", email=VET, ref="vet-accept-luna")
     assert r.status_code == 200, r.text
     assert r.json()["handoff"]["workflow"]["route"] == "/health/cases/new"
@@ -220,12 +251,28 @@ def test_priorities_raise_each_finding_once(client, suggested):
     _db, _ = suggested
     feed = client.get(f"{API}/priorities", headers=auth_headers(client), params={"limit": 500}).json()["priorities"]
     ai = [i for i in feed if i["source_type"] == "ai_suggestion"]
-    assert sorted(i["metadata"]["kind"] for i in ai) == ["herd_shared_cause", "vet_review"]
+    assert sorted(i["metadata"]["kind"] for i in ai if i["metadata"]["kind"] in LIVESTOCK) == ["herd_shared_cause", "vet_review"]
     # Luna's milk drop is one item; her vet review joins it as one situation, not a second alarm about the drop.
     drops = [i for i in feed if i["source_type"] == "milk_drop" and i["entity_id"] == LUNA]
     assert len(drops) == 1
     vet = next(i for i in ai if i["metadata"]["kind"] == "vet_review")
     assert vet["entity_id"] == LUNA and "Suggested, not done" in vet["description"]
+
+
+def test_a_failed_lot_leads_one_investigation_raised_once_with_its_lab_result(client, suggested_with_lab):
+    _db, _ = suggested_with_lab
+    lot = _one(client, "lot_exposure_check")
+    assert sorted(r["kind"] for r in lot["related"]) == ["herd_shared_cause", "milk_drop_check", "milk_drop_check"]
+    assert not [s for s in _livestock(client) if s["kind"] in ("milk_drop_check", "herd_shared_cause")]  # folded, not repeated
+    vet = _one(client, "vet_review", LUNA)  # the vet's own decision stays separate, linked to the lot
+    assert [r["kind"] for r in vet["related"]] == ["lot_exposure_check"]
+    feed = client.get(f"{API}/priorities", headers=auth_headers(client), params={"limit": 500}).json()["priorities"]
+    raised = [i for i in feed if i["source_type"] == "ai_suggestion" and i["metadata"]["kind"] == "lot_exposure_check"]
+    assert len(raised) == 1 and raised[0]["entity_type"] == "feed_lot"
+    lab = [i for i in feed if i["source_type"] == "lab_result" and i["entity_id"] == raised[0]["entity_id"]]
+    assert lab, "the lot's lab result is in the priorities"
+    # One situation about the lot: its lab result and its investigation.
+    assert lab[0]["metadata"]["situation"]["id"] == raised[0]["metadata"]["situation"]["id"]
 
 
 def test_the_suggestion_writer_refuses_any_farm_record(db_session):
