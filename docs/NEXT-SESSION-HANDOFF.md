@@ -14,15 +14,14 @@
   - model memory safeguards (`llm.py`, `/intelligence/status` memory, `docs/AI-LOCAL-MODEL.md`);
   - Arabic answers with the records first; one offline decision per suggestion.
 - **Open:**
-  - The model memory finding is explained (a per-slot prompt-state cache, released on unload) and bounded by
-    settings, but it is **not** measured over days on the farm server.
-  - The re-run of the memory experiment in this container is in `docs/evaluations/` only if it completed (see
-    the v0.8.32 release notes).
+  - Model memory: measured as `llama-server`'s prompt cache (about 242 MB per different question, ceiling
+    about 12.4 GB, released on unload; `docs/evaluations/AI-MEMORY-2026-12-05.md`). Set
+    `FARMOS_LLM_MAX_MODEL_MB=7000` on the farm server. Not measured over days there.
   - Crop, buying and money suggestions are tested on the demo farm and fixtures only, not on real farm data.
   - Folding milk checks into a failed lot's investigation means their per-cow follow-up is not measured
     separately: only the lead's outcome (the lot no longer fed) is.
 - **Next priority:**
-  - measure model memory on the farm server with the new limits;
+  - set `FARMOS_LLM_MAX_MODEL_MB` on the farm server and watch `/intelligence/status` memory over a week;
   - a person reviews the crop, buying and money suggestions against the real farm's records before relying on
     them.
 

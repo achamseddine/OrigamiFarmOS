@@ -9,16 +9,22 @@ on a physical tablet, on the real farm, or against a hosted service.
 **Track A — reliability**
 - **Backend CI** (run 47396898239, opentelemetry-api 1.46.0) fixed in v0.8.31's follow-up: tested versions pinned in
   `backend/constraints.txt`; telemetry is not disabled and no test is skipped.
-- **Model memory.** Ollama's runner keeps saved prompt states per request slot (up to 32, about 50 MB each for this
-  model): a cache with a ceiling, multiplied by parallel slots, released when the model unloads. Read from the
-  runner's log and memory behaviour, not measured over days on a farm server.
-  - New safeguards: `FARMOS_LLM_KEEP_ALIVE` (default 15m, sent with each request), `FARMOS_LLM_MIN_FREE_MB` (default
-    1500: below it no wording is asked of the model; the records' answer stands), `FARMOS_LLM_MAX_MODEL_MB` (off by
-    default: above it the model is unloaded after the answer).
-  - `/intelligence/status` reports `memory`: free and total memory, the model server's resident memory, the
-    loaded models and when they unload, the limits and warnings.
-  - Operator settings (`OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, systemd `MemoryMax`):
-    `docs/AI-LOCAL-MODEL.md`.
+- **Model memory, measured** (`docs/evaluations/AI-MEMORY-2026-12-05.md`):
+  - **Cause:** the growth is `llama-server`'s prompt cache. Each different question's state is kept in RAM,
+    about 242 MB each, up to 8,192 MiB. Measured: 4.4 → 10.0 GB over 24 different questions; no growth when the
+    same question is repeated; 32 MB after the model is unloaded.
+  - **Not a leak:** it is a cache with a ceiling of about 12.4 GB. That is too much for a 16 GB server that also
+    runs PostgreSQL.
+  - `OLLAMA_NUM_PARALLEL=1` does not bound it, and Ollama exposes no setting for its size.
+  - **New safeguards:**
+    - `FARMOS_LLM_MAX_MODEL_MB` (off by default; 7000 recommended): above it, the model is unloaded after the
+      answer.
+    - `FARMOS_LLM_KEEP_ALIVE` (default 15m, sent with each request).
+    - `FARMOS_LLM_MIN_FREE_MB` (default 1500): below it, no wording is asked of the model and the records'
+      answer stands.
+  - **Monitoring:** `/intelligence/status` reports `memory`: free and total memory, the model server's resident
+    memory, the loaded models and when they unload, the limits and any warnings.
+  - **Operator settings** (systemd `MemoryMax=9G` and others): `docs/AI-LOCAL-MODEL.md`.
 - **Arabic.** The verified records' wording is shown first in Arabic, and the model's wording follows, marked
   secondary, even when it passed every check (`primary: "evidence"`). New wrong-word checks: lameness as "عجز"
   (only when the evidence is about lameness), "عجلات", a lot code called a farm.

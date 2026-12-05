@@ -51,28 +51,35 @@ Nothing to do. `FARMOS_LLM_PROVIDER` is unset or `none`. `GET /api/v1/intelligen
   ```
 
 ## Memory: limits and monitoring (v0.8.32)
-The v0.8.31 evaluation saw the model server grow from 4.4 to 9.5 GB over 50 answers. What we found: Ollama's
-runner (llama.cpp) keeps saved prompt states ("context checkpoints") per request slot, up to 32 per slot and
-around 50 MB each for this hybrid model. That is a cache with a ceiling, not an unbounded leak, but the
-ceiling is high, and it is multiplied by the number of parallel slots. The cache is released when the model
-is unloaded. This is the reading of the runner's log and of how memory behaved; it has **not** been measured
-over days on a farm server.
+The v0.8.31 evaluation saw the model server grow from 4.4 to 9.5 GB. Measured again on 2026-12-05
+(`docs/evaluations/AI-MEMORY-2026-12-05.md`):
+- **Cause:** Ollama 0.40 runs the model with `llama-server`, whose **prompt cache** keeps every different prompt's
+  state in RAM, about 242 MB per Ask-sized prompt (2,750 tokens), up to a limit of **8,192 MiB**. Memory rose by
+  ~242 MB per new question, from 4.4 to 10.0 GB over 24 questions. The same question repeated added nothing.
+- So it is a cache with a ceiling (about 4.4 GB for the model plus 8 GB of cache, ~12.4 GB), not a leak. The
+  ceiling itself was not reached in the test. Unloading the model releases it all (32 MB left).
+- `OLLAMA_NUM_PARALLEL=1` does **not** bound it (it was 1 in the measurement), and this Ollama build has no setting
+  for the cache's size. What bounds it is unloading the model.
 
-Set these on the model server (Ollama), then restart it:
+Set Origami's limit on a server shared with PostgreSQL. Without it the model server can take ~12.4 GB:
 
 ```bash
-export OLLAMA_NUM_PARALLEL=1        # one request slot: one cache, not four
+export FARMOS_LLM_MAX_MODEL_MB=7000   # unload after an answer once the model server holds more than 7 GB
+```
+
+Also on the model server (Ollama), then restart it:
+
+```bash
 export OLLAMA_MAX_LOADED_MODELS=1   # never two models in memory
 export OLLAMA_KEEP_ALIVE=15m        # unload after 15 minutes unused (also sent with every request)
 ```
 
-On a systemd server, add a hard ceiling so the model can never starve PostgreSQL. Run
-`systemctl edit ollama` and add:
+On a systemd server, a hard ceiling stops the model from ever starving PostgreSQL. Keep it above Origami's
+limit plus one answer (7 GB + ~0.3 GB), or the kernel ends the model mid-answer: `systemctl edit ollama` and add
 
 ```ini
 [Service]
-MemoryHigh=7G
-MemoryMax=8G
+MemoryMax=9G
 ```
 
 Origami's own safeguards (environment of the farm server):
@@ -83,7 +90,8 @@ Origami's own safeguards (environment of the farm server):
 | `FARMOS_LLM_MIN_FREE_MB` | `1500` | below this much free memory no wording is asked of the model; the answer from the records stands |
 | `FARMOS_LLM_MAX_MODEL_MB` | `0` (off) | when the model server on this machine holds more than this, the model is unloaded after the answer (the next question reloads it, a few seconds more) |
 
-For a 16 GB server shared with PostgreSQL, `FARMOS_LLM_MAX_MODEL_MB=7000` is a reasonable start.
+For a 16 GB server shared with PostgreSQL, `FARMOS_LLM_MAX_MODEL_MB=7000` is a reasonable start: about 10 answers
+fill it from a fresh load, then one reload (part of the next answer's time) empties the cache.
 
 **Monitoring.** `GET /api/v1/intelligence/status` now carries `memory`:
 - `available_mb` and `total_mb`, from `/proc/meminfo`;
