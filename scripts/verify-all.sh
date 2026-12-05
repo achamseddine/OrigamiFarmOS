@@ -7,7 +7,7 @@
 #   scripts/verify-all.sh
 #
 # Environment (all optional):
-#   PYTHON                    backend Python with requirements.txt installed (python3)
+#   PYTHON                    backend Python with requirements.txt -c constraints.txt installed (python3)
 #   FLUTTER                   flutter executable (flutter)
 #   FARMOS_TEST_POSTGRES_URL  a disposable PostgreSQL database: migration parity
 #                             and data backfill are then checked on PostgreSQL too
@@ -67,6 +67,8 @@ merge_check() {
 step "merge check against main branch" merge_check
 # One version for the APK and web labels (VERSION, product/RELEASES.md, the workflows).
 step "release labels from VERSION" bash "$ROOT/scripts/check-release-labels.sh"
+# The backend packages CI installs (requirements.txt -c constraints.txt), so a pass here means a pass there.
+step "backend packages match constraints.txt" "$PYTHON" "$ROOT/scripts/check-python-deps.py"
 
 # --- 1. Backend ------------------------------------------------------------
 backend_tests() {

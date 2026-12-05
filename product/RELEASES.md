@@ -2,6 +2,12 @@
 
 ## v0.8.31 (2026-12-04) — Milk against feed made honest on a mixed farm; milking schedules; a what-if; suggestions a person decides; early warnings
 
+**Backend CI after the merge (2026-12-05).** Backend tests run 47396898239 on `cdcdc3e` failed 876 tests: CI installed
+the newest packages, and opentelemetry-api 1.46.0 made `get_logger` keyword-only while FastAPI's telemetry calls it
+positionally. The app's code was not at fault; the APK and web builds are unchanged. Fixed by excluding 1.46.0
+(`requirements.txt`) and installing the tested versions everywhere (`backend/constraints.txt`: CI, the staging image,
+and a verify-all check that the local packages match).
+
 **Track A — corrections**
 - **Feed per litre counts only feed eaten while in milk.**
   - Before, the what-if's kg per litre divided every kg of a mix fed anywhere on the farm by the cows' milk.

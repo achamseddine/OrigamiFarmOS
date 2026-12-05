@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -c constraints.txt
 
       # Turns the two likely setup failures — a missing secret and a
       # database that won't accept the runner — into a sentence instead of
