@@ -1,4 +1,8 @@
 fastapi>=0.110
+# FastAPI's built-in telemetry calls opentelemetry._logs.get_logger(name, version, provider, schema_url=…)
+# positionally. opentelemetry-api 1.46.0 made those arguments keyword-only (every request raised TypeError);
+# 1.46.1 restored them. Tested versions of everything: constraints.txt.
+opentelemetry-api>=1.44.0,!=1.46.0
 uvicorn[standard]>=0.29
 sqlalchemy>=2.0
 pydantic>=2.6
