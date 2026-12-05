@@ -160,6 +160,40 @@ void main() {
     expect(find.text('Feed cost per litre up 40 %'), findsOneWidget);
   });
 
+  testWidgets('v0.8.32: in Arabic the records come first and the model\'s wording follows, marked secondary', (tester) async {
+    await open(tester, const AskOrigamiScreen(), locale: const Locale('ar'), extra: {
+      'POST /intelligence/ask': {...answer('explaining'), 'language': 'ar'},
+      'GET /intelligence/ask/q-1': {...answer('answered', text: 'نزل حليب Luna من 24.0 إلى 16.0 لتر [E1].'), 'language': 'ar', 'primary': 'evidence'},
+    });
+    await tester.enterText(find.byKey(const ValueKey('ai-question')), 'ليش نزل حليب Luna؟');
+    await tester.tap(find.byKey(const ValueKey('ai-send')));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('ai-narrative-secondary')), findsOneWidget);
+    final records = tester.getTopLeft(find.byKey(const ValueKey('ai-records-card'))).dy;
+    final model = tester.getTopLeft(find.byKey(const ValueKey('ai-narrative'))).dy;
+    expect(records, lessThan(model));
+    expect(find.textContaining('السجلات هي المرجع'), findsOneWidget);
+  });
+
+  for (final (what, ctx, key, title) in [
+    ('crops', 'crops', 'crop.cycle.weak.c1', 'Tomatoes 2026-A: margin per m² below the farm\'s other cycles'),
+    ('supply', 'stock', 'supply.shortage', 'Fertiliser 20-20-20 to buy soon'),
+    ('finance', 'finance', 'finance.margins.2026-11', 'Margins in 2026-11: net profit not known (costs missing)'),
+  ]) {
+    testWidgets('v0.8.32: the $what panel shows the server\'s findings', (tester) async {
+      await open(tester, IntelligencePanel(what: what, contextType: ctx), extra: {
+        'GET /intelligence/context/$what': {
+          'generated_at': now.subtract(const Duration(minutes: 5)).toIso8601String(), 'audience': 'manager',
+          'insights': [insight(key, 'watch', title)],
+        },
+      });
+      expect(find.byKey(ValueKey('ai-panel-$ctx')), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+    });
+  }
+
   testWidgets('in Arabic', (tester) async {
     final farm = await open(tester, const IntelligenceScreen(), locale: const Locale('ar'), extra: {
       'POST /intelligence/ask': answer('evidence_only'),

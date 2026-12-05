@@ -7,6 +7,7 @@ import '../../core/theme/spacing.dart';
 import '../../core/theme/typography.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../core/widgets/ux_blocks.dart';
+import '../../providers/approvals_provider.dart';
 import '../../providers/intelligence_provider.dart';
 import '../navigation/entity_router.dart';
 import 'intelligence_panel.dart';
@@ -76,6 +77,34 @@ class _SuggestionsInboxState extends State<SuggestionsInbox> {
 
   String _role(String? r) => context.t('sgRole_${r ?? 'manager'}');
 
+  /// The usual purchase request, filled from the suggestion: the person checks the quantity and sends it to the
+  /// manager's approval. Nothing is ordered, received or paid here.
+  Future<void> _requestPurchase(Map<String, dynamic> prefill) async {
+    final qty = await showDialog<double>(context: context, builder: (_) => _PurchaseDialog(prefill: prefill));
+    if (qty == null || !mounted) return;
+    final r = await context.read<ApprovalsProvider>().requestPurchase(
+          inventoryItemId: '${prefill['inventory_item_id']}',
+          quantity: qty,
+          unit: '${prefill['unit']}',
+          preferredSupplierId: prefill['preferred_supplier_id'] as String?,
+          estimatedUnitPrice: (prefill['estimated_unit_price'] as num?)?.toDouble(),
+          note: context.t('sgPurchaseNote').replaceAll('{item}', '${prefill['item_name'] ?? ''}'),
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(r.error ?? context.t(r.queued ? 'sgPurchaseQueued' : 'sgPurchaseSent'))));
+  }
+
+  List<String> _impactLines(BuildContext context, Map<String, dynamic> impact) => [
+        if (impact['litres_per_day'] != null) context.t('sgImpactLitres').replaceAll('{n}', '${impact['litres_per_day']}'),
+        if (impact['expected_cost_usd'] != null) context.t('sgImpactCost').replaceAll('{n}', _money(impact['expected_cost_usd'])),
+        if (impact['margin_usd'] != null) context.t('sgImpactMargin').replaceAll('{n}', _money(impact['margin_usd'])),
+        if (impact['monthly_saving_usd'] != null) context.t('sgImpactSaving').replaceAll('{n}', _money(impact['monthly_saving_usd'])),
+        if (impact['above_usual_usd'] != null) context.t('sgImpactAbove').replaceAll('{n}', _money(impact['above_usual_usd'])),
+      ];
+
+  static String _money(dynamic v) => v is num ? v.toStringAsFixed(2) : '$v';
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<IntelligenceProvider>();
@@ -123,6 +152,16 @@ class _SuggestionsInboxState extends State<SuggestionsInbox> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_done[id]!, style: FarmTypography.textTheme.bodyMedium),
         if (h != null) mutedLine(context.t('sgHandoff')),
+        if (wf != null && wf['action'] == 'request_purchase' && wf['prefill'] is Map)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: FilledButton.icon(
+              key: ValueKey('sg-request-$id'),
+              icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+              label: Text(context.t('sgRequestPurchase')),
+              onPressed: () => _requestPurchase(Map<String, dynamic>.from(wf['prefill'] as Map)),
+            ),
+          ),
         if (wf != null && wf['entity_type'] != null)
           OutlinedButton.icon(
             key: ValueKey('sg-open-$id'),
@@ -139,11 +178,14 @@ class _SuggestionsInboxState extends State<SuggestionsInbox> {
     final vet = s['requires_vet'] == true;
     final mayDecide = vet ? p.isVet : p.canDecide;
     final mayModify = p.canDecide || (vet && p.isVet);
-    final waiting = _done[id]; // queued offline: decided here, not yet by the server
+    // Queued offline: decided here (or before a restart), not yet by the server.
+    final waiting = _done[id] ?? (p.waitingDecision.contains(id) ? context.t('sgQueued') : null);
+    final refused = p.refusedDecision[id];
     final busy = _busy.contains(id) || waiting != null;
     final level = '${(s['uncertainty'] as Map?)?['level'] ?? 'high'}';
     final impact = Map<String, dynamic>.from(s['impact'] as Map? ?? const {});
     final evidence = [for (final e in (s['evidence'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    final related = [for (final r in (s['related'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
     return Card(
       key: ValueKey('sg-$id'),
       margin: const EdgeInsets.symmetric(vertical: 6),
@@ -164,10 +206,29 @@ class _SuggestionsInboxState extends State<SuggestionsInbox> {
           const SizedBox(height: 6),
           Text('${context.t('sgProposed')}: ${s['proposed_action']}', key: ValueKey('sg-action-$id')),
           Text('${context.t('sgWho')}: ${_role(s['responsible_role'] as String?)}', style: small),
+          if (s['responsible_person'] is Map)
+            Text(context.t('sgOwner').replaceAll('{name}', '${(s['responsible_person'] as Map)['name']}'),
+                key: ValueKey('sg-owner-$id'), style: small),
           Text('${context.t('sgExpected')}: ${s['expected_outcome']}', style: small),
           Text(context.t('sgFollowUp').replaceAll('{n}', '${s['follow_up_days']}'), style: small),
-          if (impact['litres_per_day'] != null)
-            Text(context.t('sgImpactLitres').replaceAll('{n}', '${impact['litres_per_day']}'), style: small),
+          for (final line in _impactLines(context, impact)) Text(line, style: small),
+          if (related.isNotEmpty)
+            ExpansionTile(
+              key: ValueKey('sg-related-$id'),
+              tilePadding: EdgeInsets.zero,
+              title: Text(context.t('sgRelated').replaceAll('{n}', '${related.length}'), style: small),
+              children: [
+                for (final r in related)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('• ${context.t('sgKind_${r['kind']}')} — ${r['subject_label'] ?? ''}: ${r['issue'] ?? ''}', style: small),
+                    ),
+                  ),
+                Align(alignment: AlignmentDirectional.centerStart, child: Text(context.t('sgRelatedNote'), style: small)),
+              ],
+            ),
           if (evidence.isNotEmpty)
             ExpansionTile(
               key: ValueKey('sg-evidence-$id'),
@@ -188,6 +249,9 @@ class _SuggestionsInboxState extends State<SuggestionsInbox> {
             ),
           const SizedBox(height: 6),
           if (waiting != null) Text(waiting, key: ValueKey('sg-waiting-$id'), style: FarmTypography.textTheme.bodyMedium),
+          if (waiting == null && refused != null)
+            Text(context.t('sgRefusedEarlier').replaceAll('{reason}', refused),
+                key: ValueKey('sg-refused-$id'), style: const TextStyle(color: FarmColors.danger)),
           Wrap(spacing: FarmSpacing.sm, children: [
             FilledButton(
               key: ValueKey('sg-accept-$id'),
@@ -304,4 +368,59 @@ class _ModifyDialogState extends State<_ModifyDialog> {
           FilledButton(key: const ValueKey('sg-mod-save'), onPressed: _save, child: Text(context.t('save'))),
         ],
       );
+}
+
+
+/// The quantity to request, from the suggestion's figure; the person may change it. Returns it, or null.
+class _PurchaseDialog extends StatefulWidget {
+  const _PurchaseDialog({required this.prefill});
+  final Map<String, dynamic> prefill;
+
+  @override
+  State<_PurchaseDialog> createState() => _PurchaseDialogState();
+}
+
+class _PurchaseDialogState extends State<_PurchaseDialog> {
+  late final _qty = TextEditingController(text: '${widget.prefill['quantity'] ?? ''}');
+  String? _problem;
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final q = double.tryParse(_qty.text.trim().replaceAll(',', '.'));
+    if (q == null || q <= 0) {
+      setState(() => _problem = context.t('sgPurchaseQty'));
+      return;
+    }
+    Navigator.pop<double>(context, q);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.prefill;
+    final price = p['estimated_unit_price'];
+    return AlertDialog(
+      title: Text(context.t('sgRequestPurchase')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${p['item_name'] ?? ''}', style: FarmTypography.textTheme.titleSmall),
+        TextField(
+          key: const ValueKey('sg-purchase-qty'),
+          controller: _qty,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: context.t('sgPurchaseQtyLabel').replaceAll('{unit}', '${p['unit'] ?? ''}')),
+        ),
+        if (price != null) mutedLine(context.t('sgPurchasePrice').replaceAll('{n}', '$price')),
+        mutedLine(context.t('sgPurchaseHelp')),
+        if (_problem != null) Text(_problem!, key: const ValueKey('sg-purchase-problem'), style: const TextStyle(color: FarmColors.danger)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(context.t('cancel'))),
+        FilledButton(key: const ValueKey('sg-purchase-send'), onPressed: _send, child: Text(context.t('sgPurchaseSend'))),
+      ],
+    );
+  }
 }

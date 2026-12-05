@@ -29,6 +29,7 @@ Nothing to do. `FARMOS_LLM_PROVIDER` is unset or `none`. `GET /api/v1/intelligen
    export FARMOS_LLM_URL=http://127.0.0.1:11434
    export FARMOS_LLM_MODEL=qwen3.5:4b
    export FARMOS_LLM_TIMEOUT_S=240
+   export FARMOS_LLM_MAX_MODEL_MB=7000   # see "Memory: limits and monitoring" below
    ```
 
 5. Check it: `GET /api/v1/intelligence/status` reports `"available": true` and the model name. The
@@ -48,6 +49,58 @@ Nothing to do. `FARMOS_LLM_PROVIDER` is unset or `none`. `GET /api/v1/intelligen
   ```bash
   cd backend && python -m app.intelligence.evaluate --out ../docs/evaluations/ai-eval-<model>.json
   ```
+
+## Memory: limits and monitoring (v0.8.32)
+The v0.8.31 evaluation saw the model server grow from 4.4 to 9.5 GB. Measured again on 2026-12-05
+(`docs/evaluations/AI-MEMORY-2026-12-05.md`):
+- **Cause:** Ollama 0.40 runs the model with `llama-server`, whose **prompt cache** keeps every different prompt's
+  state in RAM, about 242 MB per Ask-sized prompt (2,750 tokens), up to a limit of **8,192 MiB**. Memory rose by
+  ~242 MB per new question, from 4.4 to 10.0 GB over 24 questions. The same question repeated added nothing.
+- So it is a cache with a ceiling (about 4.4 GB for the model plus 8 GB of cache, ~12.4 GB), not a leak. The
+  ceiling itself was not reached in the test. Unloading the model releases it all (32 MB left).
+- `OLLAMA_NUM_PARALLEL=1` does **not** bound it (it was 1 in the measurement), and this Ollama build has no setting
+  for the cache's size. What bounds it is unloading the model.
+
+Set Origami's limit on a server shared with PostgreSQL. Without it the model server can take ~12.4 GB:
+
+```bash
+export FARMOS_LLM_MAX_MODEL_MB=7000   # unload after an answer once the model server holds more than 7 GB
+```
+
+Also on the model server (Ollama), then restart it:
+
+```bash
+export OLLAMA_MAX_LOADED_MODELS=1   # never two models in memory
+export OLLAMA_KEEP_ALIVE=15m        # unload after 15 minutes unused (also sent with every request)
+```
+
+On a systemd server, a hard ceiling stops the model from ever starving PostgreSQL. Keep it above Origami's
+limit plus one answer (7 GB + ~0.3 GB), or the kernel ends the model mid-answer: `systemctl edit ollama` and add
+
+```ini
+[Service]
+MemoryMax=9G
+```
+
+Origami's own safeguards (environment of the farm server):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `FARMOS_LLM_KEEP_ALIVE` | `15m` | sent with every request; the model is unloaded after this long unused |
+| `FARMOS_LLM_MIN_FREE_MB` | `1500` | below this much free memory no wording is asked of the model; the answer from the records stands |
+| `FARMOS_LLM_MAX_MODEL_MB` | `0` (off) | when the model server on this machine holds more than this, the model is unloaded after the answer (the next question reloads it, a few seconds more) |
+
+For a 16 GB server shared with PostgreSQL, `FARMOS_LLM_MAX_MODEL_MB=7000` is a reasonable start: about 10 answers
+fill it from a fresh load, then one reload (part of the next answer's time) empties the cache.
+
+**Monitoring.** `GET /api/v1/intelligence/status` now carries `memory`:
+- `available_mb` and `total_mb`, from `/proc/meminfo`;
+- `model_server_mb`, the resident memory of the Ollama processes;
+- `loaded`, which models are in memory and when they unload (Ollama `/api/ps`);
+- the limits set, and `warnings` when a limit is crossed.
+
+The machine figures are read only when the model server is on the same machine (`127.0.0.1` or `localhost`).
+For a remote model server, watch that machine's own memory.
 
 ## Optional: StatsForecast for the milk forecast
 The forecast always compares three baselines (the last day, the 7-day mean, the 14-day drift) by a rolling
@@ -74,7 +127,10 @@ changes but the candidate list, which the forecast reports.
     association, a disease no record names, saying it did something, telling someone to approve, release,
     pay or change something, or naming an animal the evidence does not mention.
 
-  Otherwise the person sees the answer from the records. The manager can read the rejected text and the
+  Otherwise the person sees the answer from the records. In Arabic (since v0.8.32) the answer from the
+  records is always shown first, even when the model's wording passed every check; the model's wording
+  follows, marked as secondary. The checks also catch the mistranslations found by hand in the v0.8.31
+  evaluation: lameness as "عجز", "عجلات", and a lot code called a farm. The manager can read the rejected text and the
   reason on the question.
 - Every read runs in a session the database keeps read-only (PostgreSQL `READ ONLY` transaction, SQLite
   `query_only`). This is enforced by the database, not by the prompt.

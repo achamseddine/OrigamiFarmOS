@@ -35,6 +35,8 @@ METRICS = {
     "input_cost_per_unit": ("Inputs per unit harvested", False),
     "labour_hours_per_unit": ("Labour hours per unit harvested", False),
     "water_m3_per_unit": ("Water per unit harvested", False),
+    "cost_per_m2": ("Known costs per m²", False),
+    "water_m3_per_m2": ("Water per m²", False),
     "margin_per_m2": ("Margin per m²", True),
 }
 
@@ -58,17 +60,21 @@ def figures(db: Session, cycle: models.CropPlanting) -> dict:
     sold = h["sold"] or 0.0
 
     def per(x, d):
-        return round(x / d, 4) if d else None
+        return round(x / d, 4) if d and x is not None else None
+
+    water = m["water_m3"] or None  # no irrigation recorded is not "no water": it is not known
 
     out = {"crop_cycle_id": cycle.id, "cycle_code": m["cycle_code"], "crop": m["crop"], "field": m["field"], "status": m["status"],
            "planted_at": m["planted_at"], "area_m2": round(area, 1) if area else None, "harvested": harvested, "unit": h["unit"],
            "revenue": m["revenue"], "costs": m["costs"]["total_known"], "margin": m["margin"], "unknown": list(m["unknown"]),
            "yield_per_m2": per(harvested, area), "margin_per_m2": per(m["margin"], area),
+           "cost_per_m2": per(m["costs"]["total_known"], area), "water_m3_per_m2": per(water, area),
+           "water_m3": water, "labour_hours": m["labour_hours"], "cost_lines": m["costs"],
            "loss_pct": round(h["lost"] / harvested * 100, 1) if harvested else None,
            "price_per_unit": per(m["revenue"], sold),
            "input_cost_per_unit": per(m["costs"]["inputs"], harvested) if "inputs_without_cost" not in m["unknown"] else None,
            "labour_hours_per_unit": per(m["labour_hours"], harvested),
-           "water_m3_per_unit": per(m["water_m3"], harvested)}
+           "water_m3_per_unit": per(water, harvested)}
     if area is None:
         out["unknown"].append("area_unknown")
     if not harvested:
@@ -86,9 +92,11 @@ def compare(db: Session, farm_id: str, crop_id: str) -> list[dict]:
     return [figures(db, c) for c in _comparable(db, farm_id, crop_id)]
 
 
-def explain(db: Session, cycle: models.CropPlanting) -> dict:
-    mine = figures(db, cycle)
-    peers = [figures(db, c) for c in _comparable(db, cycle.farm_id, cycle.crop_id) if c.id != cycle.id]
+def explain(db: Session, cycle: models.CropPlanting, *, cached: dict[str, dict] | None = None) -> dict:
+    """[cached]: figures already read, by cycle id (the farm-wide analysis reads each cycle once)."""
+    fig = (lambda c: cached[c.id] if cached is not None and c.id in cached else figures(db, c))  # noqa: E731
+    mine = fig(cycle)
+    peers = [fig(c) for c in _comparable(db, cycle.farm_id, cycle.crop_id) if c.id != cycle.id]
     peers = [p for p in peers if p["harvested"]]
     out = {"cycle": mine, "peers": len(peers), "benchmark": {}, "gaps": [], "strengths": [], "unknowns": [], "verdict": None,
            "note": "Compared with the median of this farm's other cycles of the same crop; read from the records, not a forecast."}
@@ -122,6 +130,8 @@ def explain(db: Session, cycle: models.CropPlanting) -> dict:
             cost = (bv - mv) * harvested * (1 - (mine["loss_pct"] or 0) / 100)
         elif code == "input_cost_per_unit" and harvested:
             cost = (mv - bv) * harvested
+        elif code == "cost_per_m2" and area:
+            cost = (mv - bv) * area
         elif code == "loss_pct" and harvested and mine["price_per_unit"]:
             cost = (mv - bv) / 100 * harvested * mine["price_per_unit"]
         row = {"metric": code, "label": label, "value": mv, "benchmark": bv, "difference_pct": round(diff_pct, 1),

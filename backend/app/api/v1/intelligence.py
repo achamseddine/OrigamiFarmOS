@@ -12,6 +12,11 @@ runs in a session the database itself keeps read-only (intelligence/readonly.py)
     GET  /intelligence/context/animal/{id}    on the animal's page
     GET  /intelligence/context/dairy          milk against feed: cost per litre, prices, mixes
     GET  /intelligence/context/health         early warnings per cow (B2) and the herd investigation (B3)
+    GET  /intelligence/context/crops          crop cycles: below comparable cycles, yield/cost/water per m², missing records
+    GET  /intelligence/context/supply         what to buy soon, its expected cost, cheaper quotes, use much faster than usual
+                                              (feed, medicines, farm inputs: each where the reader may see it)
+    GET  /intelligence/context/finance        gross margin, contribution margin and net profit (only when no cost is missing),
+                                              dairy margins, the month before, cost lines well above usual
     GET  /intelligence/dairy/scenario         a formula's cost at a price or substitution typed in;
                                               nothing is written (no formula, version or price)
     POST /intelligence/ask                    a question; the evidence answer at once
@@ -37,12 +42,16 @@ from app.db.base import get_db
 from app.domain import intelligence_models as im
 from app.domain import models
 from app.intelligence import ask as ask_svc
+from app.intelligence import chains as chain_intel
+from app.intelligence import crops as crop_intel
 from app.intelligence import dairy as dairy_intel
 from app.intelligence import feed as feed_intel
 from app.intelligence import health as health_intel
 from app.intelligence import herd as herd_intel
 from app.intelligence import llm
 from app.intelligence import milk as milk_intel
+from app.intelligence import money as money_intel
+from app.intelligence import supply as supply_intel
 from app.intelligence.readonly import read_only_session
 from app.intelligence.verify import verify
 from app.repositories.base import now
@@ -76,9 +85,15 @@ def _envelope(items: list[dict], full: bool) -> dict:
 
 @router.get("/status")
 def status(current_user: models.User = Depends(_USE)) -> dict:
-    s = llm.provider().status()
-    return {**s, "mode": "narrative" if s.get("available") else "evidence_only",
-            "note": None if s.get("available") else "Answers come from the records alone; no wording by a model."}
+    p = llm.provider()
+    s = p.status()
+    out = {**s, "mode": "narrative" if s.get("available") else "evidence_only",
+           "note": None if s.get("available") else "Answers come from the records alone; no wording by a model."}
+    # v0.8.32: the model's memory, for the operator (what it holds, what is left, the limits set).
+    memory = getattr(p, "memory", None)
+    if callable(memory):
+        out["memory"] = memory()
+    return out
 
 
 @router.get("/insights")
@@ -99,6 +114,8 @@ def insights(days: int = Query(default=7, ge=1, le=60), db: Session = Depends(ge
         if _can(pm, perms.MILK_PRODUCTION) and _can(pm, perms.FEED_NUTRITION):
             items += [i.to_dict() for i in verify(ro, current_user.farm_id, dairy_intel.insights(ro, current_user.farm_id))]
         items += [i.to_dict() for i in verify(ro, current_user.farm_id, _early(ro, current_user.farm_id, pm))]
+        items += [i.to_dict() for i in verify(ro, current_user.farm_id, farm_wide(ro, current_user.farm_id, pm))]
+        withheld += [m for m in (perms.AGRICULTURE, perms.FINANCE) if not _can(pm, m)]
         modules = {m for m, r in pm.items() if r.get(perms.VIEW)}
         # Measured outcomes: an action's item is "resolved" only when it is no longer among the open signals now.
         signals = signals_service.collect_signals(ro, current_user.farm_id) + signals_service.open_task_signals(ro, current_user.farm_id)
@@ -119,6 +136,53 @@ def _early(ro: Session, farm_id: str, pm: dict) -> list:
     inv = {a.id: mi.investigate(ro, a) for a in health_intel.cows_in_milk(ro, farm_id)}
     out = health_intel.early_warnings(ro, farm_id, inv) if health else []
     return (herd_intel.investigation(ro, farm_id, inv) if feed else []) + out
+
+
+def supply_kinds(pm: dict) -> tuple[str, ...]:
+    """Feed with feed & nutrition, medicines with animal health, farm inputs with inventory or agriculture."""
+    return tuple(k for k, ok in (("feed", _can(pm, perms.FEED_NUTRITION)), ("medicine", _can(pm, perms.ANIMAL_HEALTH)),
+                                 ("input", _can(pm, perms.INVENTORY) or _can(pm, perms.AGRICULTURE))) if ok)
+
+
+def farm_wide(ro: Session, farm_id: str, pm: dict) -> list:
+    """Track B (v0.8.32): crops, buying, money and the chains across them, each where the reader may see its records."""
+    out = crop_intel.insights(ro, farm_id) if _can(pm, perms.AGRICULTURE) else []
+    kinds = supply_kinds(pm)
+    rows = supply_intel.rows(ro, farm_id, kinds) if kinds else []
+    if kinds:
+        out += supply_intel.insights(ro, farm_id, kinds, rows)
+    if _can(pm, perms.FINANCE):
+        out += money_intel.insights(ro, farm_id)
+    out += chain_intel.insights(ro, farm_id, feed=_can(pm, perms.FEED_NUTRITION), milk=_can(pm, perms.MILK_PRODUCTION), supply_rows=rows)
+    return out
+
+
+@router.get("/context/crops")
+def crops_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.AGRICULTURE))) -> dict:
+    """Crop and greenhouse cycles against comparable cycles. Never changes an irrigation or fertiliser programme."""
+    pm = load_permission_map(db, current_user)
+    with read_only_session(db.get_bind()) as ro:
+        return _envelope([i.to_dict() for i in verify(ro, current_user.farm_id, crop_intel.insights(ro, current_user.farm_id))], _manager(pm))
+
+
+@router.get("/context/supply")
+def supply_context(db: Session = Depends(get_db), current_user: models.User = Depends(
+        require_any_permission(perms.INVENTORY, perms.FEED_NUTRITION, perms.ANIMAL_HEALTH, perms.AGRICULTURE))) -> dict:
+    """What to buy soon and what it would cost. Orders nothing, moves no stock, pays nothing."""
+    pm = load_permission_map(db, current_user)
+    kinds = supply_kinds(pm)
+    with read_only_session(db.get_bind()) as ro:
+        rows = supply_intel.rows(ro, current_user.farm_id, kinds)
+        items = supply_intel.insights(ro, current_user.farm_id, kinds, rows) + chain_intel.consumption_insights(ro, current_user.farm_id, rows)
+        return {**_envelope([i.to_dict() for i in verify(ro, current_user.farm_id, items)], _manager(pm)), "kinds": list(kinds)}
+
+
+@router.get("/context/finance")
+def finance_context(db: Session = Depends(get_db), current_user: models.User = Depends(require_any_permission(perms.FINANCE))) -> dict:
+    """Margins from the posted books; a net profit only when no cost is known to be missing."""
+    pm = load_permission_map(db, current_user)
+    with read_only_session(db.get_bind()) as ro:
+        return _envelope([i.to_dict() for i in verify(ro, current_user.farm_id, money_intel.insights(ro, current_user.farm_id))], _manager(pm))
 
 
 @router.get("/context/health")

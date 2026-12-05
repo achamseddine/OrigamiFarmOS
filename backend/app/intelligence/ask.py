@@ -53,7 +53,12 @@ TOPICS = {
     "dairy": ("margin", "profit", "per litre", "per liter", "price", "supplier", "cheaper", "cheapest", "economics", "worth",
               "ربح", "الربح", "هامش", "سعر", "أسعار", "اسعار", "أرخص", "ارخص", "مربح", "كلفة اللتر"),
     "stock": ("stock", "inventory", "run out", "running out", "short", "order", "buy", "purchase", "left",
-              "مخزون", "المخزون", "يخلص", "نقص", "شراء", "نشتري", "طلبية", "باقي"),
+              "مخزون", "المخزون", "يخلص", "نقص", "شراء", "نشتري", "طلبية", "باقي", "مشتريات"),
+    "crops": ("crop", "greenhouse", "harvest", "field", "irrigat", "water", "fertili", "planting", "cycle", "per m2", "per m²", "tomato",
+              "cucumber", "زرع", "زراعة", "الزراعة", "محصول", "المحصول", "خيمة", "الخيم", "بيت بلاستيك", "سقاية", "ري ", "مي ", "سماد", "حصاد", "قطاف"),
+    "finance": ("profit", "margin", "expense", "spending", "spend", "revenue", "income", "money", "finance", "net ", "loss",
+                "ربح", "الربح", "أرباح", "هامش", "مصاريف", "مصروف", "دخل", "إيرادات", "ايرادات", "خسارة", "مالية", "الشهر"),
+    "trace": (" lot", "lot ", "trace", "exposed", "recall", "contaminat", "aflatoxin", "who ate", "دفعة", "لوط", "تتبع", "مين أكل", "مين اكل", "سموم"),
 }
 TREATMENT = re.compile(r"\b(dose|dosage|prescri\w*|inject\w*|antibiotic\w*|medicat\w*|medicin\w*|drug\w*|treat(ment)? (her|him|it|them )?with|what should i give)\b"
                        r"|جرعة|دوا|دواء|ادوية|أدوية|مضاد|حيوي|إبرة|ابرة|حقنة|عالج|نعطيها|شو نعطي", re.IGNORECASE)
@@ -89,7 +94,7 @@ def route(db: Session, farm_id: str, question: str, context_type: str | None, co
     for a in _animals_named(db, farm_id, question):
         if a not in animals:
             animals.append(a)
-    if context_type in ("milk", "feed", "dairy") and context_type not in topics:
+    if context_type in ("milk", "feed", "dairy", "crops", "finance", "stock") and context_type not in topics:
         topics.append(context_type)
     if not topics and not animals:
         topics = ["milk", "stock"]  # a general question: the herd's milk and what is running short
@@ -113,6 +118,37 @@ def health_facts(db: Session, animal: models.Animal) -> list[ev.Fact]:
     if not facts:
         facts.append(ev.Fact(f"No open health case or withdrawal for {animal.name}.", kind="health", records=[{"type": "animal", "id": animal.id}]))
     return facts
+
+
+def _farm_wide(db: Session, farm_id: str, perm_map: dict, topics: list[str], withheld: list[str]) -> list[ev.Insight]:
+    """Track B (v0.8.32): crops, buying, money and the chains across them, each behind its own module."""
+    from app.intelligence import chains, crops, money, supply
+
+    out: list[ev.Insight] = []
+    if "crops" in topics:
+        if _can(perm_map, perms.AGRICULTURE):
+            out += crops.insights(db, farm_id)
+        else:
+            withheld.append("agriculture")
+    kinds = tuple(k for k, ok in (("feed", _can(perm_map, perms.FEED_NUTRITION)), ("medicine", _can(perm_map, perms.ANIMAL_HEALTH)),
+                                  ("input", _can(perm_map, perms.INVENTORY) or _can(perm_map, perms.AGRICULTURE))) if ok)
+    if "stock" in topics and kinds:
+        rows = supply.rows(db, farm_id, kinds)
+        out += supply.insights(db, farm_id, kinds, rows) + chains.consumption_insights(db, farm_id, rows)
+    if "finance" in topics:
+        if _can(perm_map, perms.FINANCE):
+            out += money.insights(db, farm_id)
+        else:
+            withheld.append("finance")
+    feed, milk = _can(perm_map, perms.FEED_NUTRITION), _can(perm_map, perms.MILK_PRODUCTION)
+    if "trace" in topics:
+        if feed:
+            out += chains.lot_insights(db, farm_id, milk=milk)
+        else:
+            withheld.append("feed")
+    if ("finance" in topics or "dairy" in topics) and feed and milk:
+        out += chains.price_insights(db, farm_id)
+    return out
 
 
 def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[list[ev.Insight], list[str]]:
@@ -162,6 +198,7 @@ def gather(db: Session, farm_id: str, perm_map: dict, routed: dict) -> tuple[lis
             out += dairy_intel.insights(db, farm_id)
         else:
             withheld.append("milk against feed")
+    out += _farm_wide(db, farm_id, perm_map, topics, withheld)
     return verify(db, farm_id, out), sorted(set(withheld))
 
 
@@ -365,6 +402,9 @@ def to_dict(row: im.AiInteraction, *, include_rejected: bool = False) -> dict:
         v.pop("rejected_text", None)
     return {"id": row.id, "question": row.question, "language": row.language, "context_type": row.context_type, "context_id": row.context_id,
             "status": row.status, "answer": row.answer, "evidence_answer": row.evidence_answer, "answer_source": "model" if row.status == "answered" else "evidence",
+            # v0.8.32: in Arabic the fixed, verified wording comes first and the model's wording is secondary,
+            # even when it passed every check (docs/evaluations/AI-EVALUATION-v0.8.31.md).
+            "primary": "model" if row.status == "answered" and row.language != "ar" else "evidence",
             "evidence": row.evidence, "facts": flatten(row.evidence), "intents": row.intents, "provider": row.provider, "model": row.model,
             "validation": v, "error": row.error, "latency_ms": row.latency_ms, "prompt_tokens": row.prompt_tokens,
             "completion_tokens": row.completion_tokens, "client_ref": row.client_ref,

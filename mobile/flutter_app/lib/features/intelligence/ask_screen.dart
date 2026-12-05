@@ -168,10 +168,11 @@ class _AnswerView extends StatelessWidget {
     final status = answer['status'];
     final evidence = [for (final i in (answer['evidence'] as List? ?? const [])) Map<String, dynamic>.from(i as Map)];
     final small = FarmTypography.textTheme.bodySmall;
+    final recordsFirst = answer['primary'] == 'evidence';
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (status == 'answered')
+        if (status == 'answered' && !recordsFirst)
           SectionCard(
             title: context.t('aiAsk'),
             subtitle: context.t('aiWorded').replaceAll('{model}', '${answer['model']}'),
@@ -191,8 +192,9 @@ class _AnswerView extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 8),
             child: mutedLine(context.t('aiNotUsed').replaceAll('{reason}', '${answer['error']}'), key: const ValueKey('ai-not-used')),
           ),
-        if (status == 'answered') const SizedBox(height: 12),
+        if (status == 'answered' && !recordsFirst) const SizedBox(height: 12),
         SectionCard(
+          key: const ValueKey('ai-records-card'),
           title: context.t('aiFromRecords'),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${answer['evidence_answer']}', key: const ValueKey('ai-evidence-answer'), style: small),
@@ -200,6 +202,16 @@ class _AnswerView extends StatelessWidget {
             for (final i in evidence) InsightCard(insight: i, full: true),
           ]),
         ),
+        // v0.8.32: in Arabic the verified wording above comes first; the model's wording follows, marked secondary.
+        if (status == 'answered' && recordsFirst) ...[
+          const SizedBox(height: 12),
+          SectionCard(
+            key: const ValueKey('ai-narrative-secondary'),
+            title: context.t('aiAsk'),
+            subtitle: context.t('aiWordedSecondary').replaceAll('{model}', '${answer['model']}'),
+            child: Text('${answer['answer']}', key: const ValueKey('ai-narrative'), style: FarmTypography.textTheme.bodyMedium),
+          ),
+        ],
       ]),
     );
   }

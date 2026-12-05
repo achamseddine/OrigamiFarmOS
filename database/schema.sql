@@ -25,7 +25,7 @@
 -- application; demo data uses readable ids), timestamps are
 -- TIMESTAMP WITH TIME ZONE holding UTC, and JSON columns are plain JSON —
 -- the types the models declare and the migrations create.
--- 179 tables, 94 secondary indexes.
+-- 179 tables, 96 secondary indexes.
 
 CREATE TABLE animal_group_type_policies (
     group_type VARCHAR(30) NOT NULL,
@@ -353,48 +353,6 @@ CREATE TABLE fields (
     PRIMARY KEY (id),
     FOREIGN KEY(farm_id) REFERENCES farms (id)
 );
-
-CREATE TABLE intelligence_suggestions (
-    id VARCHAR(36) NOT NULL,
-    farm_id VARCHAR(36) NOT NULL,
-    fingerprint VARCHAR(200) NOT NULL,
-    kind VARCHAR(40) NOT NULL,
-    source_key VARCHAR(80) NOT NULL,
-    subject_type VARCHAR(30) NOT NULL,
-    subject_id VARCHAR(36) NOT NULL,
-    subject_label VARCHAR(200),
-    issue TEXT NOT NULL,
-    proposed_action TEXT NOT NULL,
-    evidence JSON NOT NULL,
-    sources JSON NOT NULL,
-    assumptions JSON NOT NULL,
-    uncertainty JSON NOT NULL,
-    impact JSON NOT NULL,
-    responsible_role VARCHAR(20) NOT NULL,
-    requires_vet BOOLEAN NOT NULL,
-    expected_outcome TEXT NOT NULL,
-    follow_up_days INTEGER NOT NULL,
-    workflow JSON NOT NULL,
-    baseline JSON NOT NULL,
-    status VARCHAR(20) NOT NULL,
-    version INTEGER NOT NULL,
-    generated_by VARCHAR(40) NOT NULL,
-    decided_by VARCHAR(36),
-    decided_at TIMESTAMP WITH TIME ZONE,
-    decision_note TEXT,
-    follow_up_at TIMESTAMP WITH TIME ZONE,
-    outcome VARCHAR(30),
-    outcome_detail JSON NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT ck_intelligence_suggestions_status CHECK (status IN ('open', 'accepted', 'rejected', 'expired', 'closed')),
-    CONSTRAINT ck_intelligence_suggestions_role CHECK (responsible_role IN ('manager', 'vet', 'worker', 'nutritionist')),
-    CONSTRAINT ck_intelligence_suggestions_version CHECK (version >= 1),
-    FOREIGN KEY(farm_id) REFERENCES farms (id)
-);
-CREATE INDEX ix_intelligence_suggestions_farm_status ON intelligence_suggestions (farm_id, status, created_at);
-CREATE UNIQUE INDEX uq_intelligence_suggestions_fingerprint ON intelligence_suggestions (farm_id, fingerprint);
 
 CREATE TABLE lab_samples (
     id VARCHAR(36) NOT NULL,
@@ -1106,23 +1064,53 @@ CREATE TABLE flocks (
     FOREIGN KEY(location_id) REFERENCES locations (id)
 );
 
-CREATE TABLE intelligence_suggestion_events (
+CREATE TABLE intelligence_suggestions (
     id VARCHAR(36) NOT NULL,
     farm_id VARCHAR(36) NOT NULL,
-    suggestion_id VARCHAR(36) NOT NULL,
-    event VARCHAR(20) NOT NULL,
-    actor_id VARCHAR(36),
+    fingerprint VARCHAR(200) NOT NULL,
+    kind VARCHAR(40) NOT NULL,
+    source_key VARCHAR(80) NOT NULL,
+    subject_type VARCHAR(30) NOT NULL,
+    subject_id VARCHAR(36) NOT NULL,
+    subject_label VARCHAR(200),
+    issue TEXT NOT NULL,
+    proposed_action TEXT NOT NULL,
+    evidence JSON NOT NULL,
+    sources JSON NOT NULL,
+    assumptions JSON NOT NULL,
+    uncertainty JSON NOT NULL,
+    impact JSON NOT NULL,
+    responsible_role VARCHAR(20) NOT NULL,
+    requires_vet BOOLEAN NOT NULL,
+    expected_outcome TEXT NOT NULL,
+    follow_up_days INTEGER NOT NULL,
+    workflow JSON NOT NULL,
+    baseline JSON NOT NULL,
+    status VARCHAR(20) NOT NULL,
     version INTEGER NOT NULL,
-    note TEXT,
-    changes JSON NOT NULL,
-    client_ref VARCHAR(64),
+    generated_by VARCHAR(40) NOT NULL,
+    decided_by VARCHAR(36),
+    decided_at TIMESTAMP WITH TIME ZONE,
+    decision_note TEXT,
+    follow_up_at TIMESTAMP WITH TIME ZONE,
+    outcome VARCHAR(30),
+    outcome_detail JSON NOT NULL,
+    responsible_user_id VARCHAR(36),
+    root_key VARCHAR(120),
+    related JSON,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
     PRIMARY KEY (id),
+    CONSTRAINT ck_intelligence_suggestions_status CHECK (status IN ('open', 'accepted', 'rejected', 'expired', 'closed')),
+    CONSTRAINT ck_intelligence_suggestions_role CHECK (responsible_role IN ('manager', 'vet', 'worker', 'nutritionist')),
+    CONSTRAINT ck_intelligence_suggestions_version CHECK (version >= 1),
     FOREIGN KEY(farm_id) REFERENCES farms (id),
-    FOREIGN KEY(suggestion_id) REFERENCES intelligence_suggestions (id)
+    CONSTRAINT fk_intelligence_suggestions_responsible_user FOREIGN KEY(responsible_user_id) REFERENCES users (id)
 );
-CREATE INDEX ix_intelligence_suggestion_events_suggestion ON intelligence_suggestion_events (suggestion_id, created_at);
-CREATE UNIQUE INDEX uq_intelligence_suggestion_events_client_ref ON intelligence_suggestion_events (farm_id, client_ref) WHERE client_ref IS NOT NULL;
+CREATE INDEX ix_intelligence_suggestions_farm_status ON intelligence_suggestions (farm_id, status, created_at);
+CREATE INDEX ix_intelligence_suggestions_root ON intelligence_suggestions (farm_id, root_key);
+CREATE UNIQUE INDEX uq_intelligence_suggestions_fingerprint ON intelligence_suggestions (farm_id, fingerprint);
+CREATE UNIQUE INDEX uq_intelligence_suggestions_one_open ON intelligence_suggestions (farm_id, kind, subject_type, subject_id) WHERE status = 'open';
 
 CREATE TABLE inventory_items (
     id VARCHAR(36) NOT NULL,
@@ -1768,6 +1756,24 @@ CREATE TABLE incubation_batches (
     FOREIGN KEY(species_code) REFERENCES species (code),
     FOREIGN KEY(source_group_id) REFERENCES flocks (id)
 );
+
+CREATE TABLE intelligence_suggestion_events (
+    id VARCHAR(36) NOT NULL,
+    farm_id VARCHAR(36) NOT NULL,
+    suggestion_id VARCHAR(36) NOT NULL,
+    event VARCHAR(20) NOT NULL,
+    actor_id VARCHAR(36),
+    version INTEGER NOT NULL,
+    note TEXT,
+    changes JSON NOT NULL,
+    client_ref VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY(farm_id) REFERENCES farms (id),
+    FOREIGN KEY(suggestion_id) REFERENCES intelligence_suggestions (id)
+);
+CREATE INDEX ix_intelligence_suggestion_events_suggestion ON intelligence_suggestion_events (suggestion_id, created_at);
+CREATE UNIQUE INDEX uq_intelligence_suggestion_events_client_ref ON intelligence_suggestion_events (farm_id, client_ref) WHERE client_ref IS NOT NULL;
 
 CREATE TABLE inventory_lots (
     id VARCHAR(36) NOT NULL,

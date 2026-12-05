@@ -1,6 +1,31 @@
-# Next-session handoff (2026-12-04, v0.8.30 released → v0.8.31 in progress)
+# Next-session handoff (2026-12-05, v0.8.32)
 
-## Current state
+## Current state (v0.8.32)
+- **Branches:**
+  - `claude/v0832-a`: backend CI fix (opentelemetry-api 1.46.0), [PR #61](https://github.com/achamseddine/OrigamiFarmOS/pull/61).
+  - `claude/v0832-b`, stacked on it: the v0.8.32 increment. Migration `d6f8a0b2c4e5`.
+- **What v0.8.32 adds** (details: `product/RELEASES.md`):
+  - `intelligence/crops.py`, `supply.py`, `money.py`, `chains.py`, `owners.py`;
+  - context endpoints `/intelligence/context/crops|supply|finance`;
+  - eight new suggestion kinds, combined per root into one investigation (`suggestions.combine`), with a responsible
+    person and related findings;
+  - Flutter panels on Produce & Harvest, Feed inventory and Finance; "Request this purchase" from an accepted
+    suggestion (a requisition for the manager to approve, nothing more);
+  - model memory safeguards (`llm.py`, `/intelligence/status` memory, `docs/AI-LOCAL-MODEL.md`);
+  - Arabic answers with the records first; one offline decision per suggestion.
+- **Open:**
+  - Model memory: measured as `llama-server`'s prompt cache (about 242 MB per different question, ceiling
+    about 12.4 GB, released on unload; `docs/evaluations/AI-MEMORY-2026-12-05.md`). Set
+    `FARMOS_LLM_MAX_MODEL_MB=7000` on the farm server. Not measured over days there.
+  - Crop, buying and money suggestions are tested on the demo farm and fixtures only, not on real farm data.
+  - Folding milk checks into a failed lot's investigation means their per-cow follow-up is not measured
+    separately: only the lead's outcome (the lot no longer fed) is.
+- **Next priority:**
+  - set `FARMOS_LLM_MAX_MODEL_MB` on the farm server and watch `/intelligence/status` memory over a week;
+  - a person reviews the crop, buying and money suggestions against the real farm's records before relying on
+    them.
+
+## Earlier state (v0.8.31)
 - **v0.8.30 released** (Intelligence hardening and milk against feed):
   - [PR #57](https://github.com/achamseddine/OrigamiFarmOS/pull/57), merge `4671cc1`;
   - [PR #58](https://github.com/achamseddine/OrigamiFarmOS/pull/58) (labels only), merge `27d8da9`.

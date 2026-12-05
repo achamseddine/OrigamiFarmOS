@@ -35,6 +35,7 @@ class EntityRouter {
     'visit_booking': FarmModule.farmVisits,
     'sale': FarmModule.finance,
     'expense': FarmModule.finance,
+    'cost_line': FarmModule.finance,
     'employee': FarmModule.employees,
     // The farm pharmacy and the emergency engine live on the Health
     // screen (its Pharmacy and Emergency tabs); a stock alert, a medicine,
@@ -81,8 +82,13 @@ class EntityRouter {
   /// Opens the record. Returns false when there is nowhere to send the
   /// user — an unknown entity type, or a module they do not hold.
   static bool openEntity(BuildContext context, String? entityType, String? entityId) {
-    if (entityType == null || entityId == null) return false;
+    if (entityType == null) return false;
     final navigator = context.read<AppNavigator>();
+    // A workflow on a whole module (the month's expenses in Finance) names no single record.
+    if (entityId == null || entityId.isEmpty || entityId == 'null') {
+      final module = _moduleForEntity[entityType];
+      return module != null && navigator.goToModule(module);
+    }
 
     // An animal has a screen of its own, so it opens as a full route
     // rather than a tab switch — the user comes back to where they were.

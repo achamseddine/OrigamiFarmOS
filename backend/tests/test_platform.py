@@ -122,7 +122,7 @@ class TestScheduler:
         assert by_code["feed_performance_cycle"]["summary"]["monitors"] == 4 and by_code["pharmacy_scan"]["summary"]["medicines"] == 6
         assert by_code["emergency_reassessment_check"]["summary"]["awaiting_reassessment"] == 0
         assert by_code["maintenance_due_scan"]["summary"] == {"plans": 0, "due": 0, "notified": 0}
-        assert set(by_code["intelligence_cycle"]["summary"]) == {"measured", "created", "refreshed", "suppressed", "expired"}
+        assert set(by_code["intelligence_cycle"]["summary"]) == {"measured", "created", "refreshed", "suppressed", "expired", "reopened"}
         jobs = {j["job_code"]: j for j in out["jobs"]}
         assert not jobs["pharmacy_scan"]["due"] and jobs["pharmacy_scan"]["last_status"] == "succeeded"
         # Not due → nothing runs unless forced; the log keeps every run.

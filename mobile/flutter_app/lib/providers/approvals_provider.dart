@@ -91,6 +91,32 @@ class ApprovalsProvider extends ChangeNotifier {
             'requested_by': currentUserId, 'summary': ?summary,
           }));
 
+  /// Request a purchase of a farm input (fertiliser, seed, supplies) from an accepted suggestion
+  /// (v0.8.32). The person sets the quantity; the request goes to the manager's usual approval
+  /// and becomes an order only there — no stock, order or payment is made here.
+  Future<WriteResult> requestPurchase({
+    required String inventoryItemId,
+    required double quantity,
+    required String unit,
+    String? preferredSupplierId,
+    double? estimatedUnitPrice,
+    String? note,
+  }) =>
+      _write(() => _api.post('/procurement/requisitions', body: {
+            'lines': [
+              {
+                'inventory_item_id': inventoryItemId,
+                'requested_quantity': quantity,
+                'uom_code': unit,
+                'preferred_supplier_id': ?preferredSupplierId,
+                'estimated_unit_price': ?estimatedUnitPrice,
+              },
+            ],
+            'purpose_code': 'farm_input',
+            if (note != null && note.trim().isNotEmpty) 'justification': note.trim(),
+            'submit': true,
+          }));
+
   /// Ask the manager to buy [quantity] [unit] of a feed.
   Future<WriteResult> askToBuyFeed({
     required String feedProductId,

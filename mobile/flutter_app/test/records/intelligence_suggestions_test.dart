@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:farmos/api/api_client.dart';
+import 'package:farmos/data/local/local_store.dart';
 import 'package:farmos/features/intelligence/suggestions_inbox.dart';
+import 'package:farmos/providers/intelligence_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../support/snapshot_farm.dart';
 
@@ -135,6 +138,102 @@ void main() {
     expect(find.byKey(const ValueKey('sg-h1')), findsOneWidget); // not removed until the server has it
     farm.api.monitor.reportSuccess();
     await settle(tester);
+  });
+
+  testWidgets('v0.8.32: the named owner, related findings folded into one investigation, and the expected cost', (tester) async {
+    final lot = {
+      ...suggestion('l1', 'lot_exposure_check'),
+      'subject_label': 'Lot NEW-7',
+      'issue': 'Lot NEW-7 failed its aflatoxin test and 3 cows ate from it.',
+      'responsible_person': {'user_id': 'u-1', 'name': 'Samir'},
+      'related': [
+        {'id': 'm1', 'kind': 'milk_drop', 'subject_label': 'Luna', 'issue': 'Luna gave 6 L a day less.'},
+      ],
+      'impact': {'litres_per_day': 6.0, 'expected_cost_usd': 120.5},
+    };
+    await open(tester, list: {'suggestions': [lot], 'can_decide': true, 'is_vet': false});
+    expect(find.text('Looks after it (from the work responsibilities): Samir'), findsOneWidget);
+    expect(find.text('1 related finding(s) in the same investigation'), findsOneWidget);
+    expect(find.text('Expected cost: about 120.50 USD (a quote, not an order)'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sg-related-l1')));
+    await settle(tester);
+    expect(find.textContaining('Luna gave 6 L a day less.'), findsOneWidget);
+  });
+
+  testWidgets('v0.8.32: accepting a shortage only opens the request form; the request goes to the manager, nothing is ordered',
+      (tester) async {
+    final buy = {
+      ...suggestion('p1', 'purchase_review'),
+      'subject_label': 'Fertiliser 20-20-20',
+      'issue': 'Fertiliser 20-20-20 will not last its 10-day lead time.',
+      'workflow': {
+        'route': '/procurement/requisitions/new', 'label': 'Request this purchase', 'entity_type': 'inventory_item',
+        'entity_id': 'item-fert', 'action': 'request_purchase',
+        'prefill': {'inventory_item_id': 'item-fert', 'item_name': 'Fertiliser 20-20-20', 'quantity': 150.0, 'unit': 'kg',
+            'preferred_supplier_id': 'sup-1', 'estimated_unit_price': 1.2},
+      },
+    };
+    final farm = await open(tester, list: {'suggestions': [buy], 'can_decide': true, 'is_vet': false});
+    farm.api.snapshot['POST /intelligence/suggestions/p1/decision'] = {
+      'suggestion': {...buy, 'status': 'accepted', 'version': 2},
+      'replayed': false,
+      'handoff': {'workflow': buy['workflow'], 'note': 'Accepting records your decision only.'},
+    };
+    await tester.tap(find.byKey(const ValueKey('sg-accept-p1')));
+    await settle(tester);
+    // Accepting wrote the decision only.
+    expect(farm.api.writes.map((w) => w.$2).toList(), ['/intelligence/suggestions/p1/decision']);
+    await tester.tap(find.byKey(const ValueKey('sg-request-p1')));
+    await settle(tester);
+    // A quantity is required; the person may change the suggested one.
+    await tester.enterText(find.byKey(const ValueKey('sg-purchase-qty')), '0');
+    await tester.tap(find.byKey(const ValueKey('sg-purchase-send')));
+    await settle(tester);
+    expect(find.text('Enter a quantity above zero.'), findsOneWidget);
+    expect(farm.api.writes.length, 1);
+    await tester.enterText(find.byKey(const ValueKey('sg-purchase-qty')), '200');
+    await tester.tap(find.byKey(const ValueKey('sg-purchase-send')));
+    await settle(tester);
+    final req = farm.api.writes.last;
+    expect(req.$2, '/procurement/requisitions');
+    final body = req.$3! as Map;
+    expect(body['purpose_code'], 'farm_input');
+    final line = (body['lines'] as List).single as Map;
+    expect(line['inventory_item_id'], 'item-fert');
+    expect(line['requested_quantity'], 200.0);
+    expect(line['uom_code'], 'kg');
+    expect(line['preferred_supplier_id'], 'sup-1');
+    // Nothing else: no order, no receipt, no payment.
+    expect(farm.api.writes.where((w) => w.$2.contains('purchase-orders') || w.$2.contains('receipts') || w.$2.contains('payments')),
+        isEmpty);
+  });
+
+  testWidgets('v0.8.32 offline: one decision per suggestion waits; a second is not queued', (tester) async {
+    final farm = await open(tester);
+    farm.api.offline = true;
+    farm.api.monitor.reportFailure();
+    await settle(tester);
+    final p = tester.element(find.byType(SuggestionsInbox)).read<IntelligenceProvider>();
+    final s = p.suggestions.firstWhere((x) => x['id'] == 'h1');
+    expect((await p.decide(s, 'accept'))['queued'], isTrue);
+    final again = await p.decide(s, 'reject', note: 'changed my mind');
+    expect(again['already_waiting'], isTrue);
+    expect(farm.api.writes.where((w) => w.$2 == '/intelligence/suggestions/h1/decision').length, 1);
+    farm.api.monitor.reportSuccess();
+    await settle(tester);
+  });
+
+  test('v0.8.32: after a restart the outbox says which suggestions wait, and which the server refused', () {
+    OutboxItem item(int id, String path, OutboxStatus status, [String? error]) => OutboxItem(
+        id: id, method: 'POST', path: path, query: null, body: const {'action': 'accept'}, idempotencyKey: 'k$id', localId: null,
+        label: 'decision', moduleCode: null, createdAt: DateTime.utc(2026, 12, 5), attempts: 1, lastError: error, status: status);
+    final (waiting, refused) = IntelligenceProvider.decisionsIn([
+      item(1, '/intelligence/suggestions/h1/decision', OutboxStatus.pending),
+      item(2, '/intelligence/suggestions/v1/decision', OutboxStatus.failed, 'This suggestion changed since you saw it.'),
+      item(3, '/production/milk', OutboxStatus.pending),
+    ]);
+    expect(waiting, {'h1'});
+    expect(refused, {'v1': 'This suggestion changed since you saw it.'});
   });
 
   testWidgets('in Arabic', (tester) async {

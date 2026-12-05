@@ -59,6 +59,27 @@ TITLES: list[tuple[str, str]] = [
     (r"The mix fed to the herd changed", "تغيّرت الخلطة المقدَّمة للقطيع"),
     (r"(?P<name>.+): early warning", "{name}: إنذار مبكر"),
     (rf"Milk fell in (?P<n>{N}) animals together: one investigation", "انخفض الحليب عند {n} حيوانات معًا: تحقيق واحد"),
+    # v0.8.32 — crops, buying, money and the chains across them
+    (rf"(?P<n>{N}) crop cycle\(s\) below comparable cycles", "{n} دورة زراعية أدنى من الدورات المماثلة"),
+    (r"Crop cycles: yield, cost and water per m²", "الدورات الزراعية: الإنتاج والكلفة والمياه لكل م²"),
+    (r"No crop cycle has a harvest to judge yet", "لا توجد دورة زراعية فيها حصاد يمكن الحكم عليه بعد"),
+    (rf"(?P<n>{N}) crop cycle\(s\) with costs or area missing", "{n} دورة زراعية تنقصها تكاليف أو مساحة"),
+    (rf"(?P<n>{N}) crop cycle\(s\): more water, lower yield or margin", "{n} دورة زراعية: مياه أكثر وإنتاج أو هامش أقل"),
+    (rf"(?P<n>{N}) item\(s\) to buy soon", "{n} صنف يجب شراؤه قريبًا"),
+    (r"Nothing needs buying yet", "لا شيء يحتاج إلى شراء بعد"),
+    (rf"About (?P<n>{N}) USD of purchases needed", "مشتريات مطلوبة بنحو {n} دولار"),
+    (rf"(?P<n>{N}) item\(s\) cheaper from another quote", "{n} صنف أرخص بحسب عرض سعر آخر"),
+    (rf"(?P<n>{N}) item\(s\) used much faster than usual", "{n} صنف يُستهلك أسرع بكثير من المعتاد"),
+    (r"Farm margins for (?P<m>\d{4}-\d{2})", "هوامش المزرعة لشهر {m}"),
+    (r"Dairy margins for (?P<m>\d{4}-\d{2})", "هوامش قسم الحليب لشهر {m}"),
+    (r"Costs in (?P<m>\d{4}-\d{2}): nothing to compare with", "تكاليف {m}: لا شيء للمقارنة به"),
+    (r"Costs in (?P<m>\d{4}-\d{2}) close to the month before", "تكاليف {m} قريبة من الشهر السابق"),
+    (rf"Costs up (?P<n>{N}) % on the month before", "التكاليف ارتفعت {n} % عن الشهر السابق"),
+    (rf"Costs down (?P<n>{N}) % on the month before", "التكاليف انخفضت {n} % عن الشهر السابق"),
+    (rf"(?P<n>{N}) cost line\(s\) well above usual", "{n} بند تكلفة أعلى بكثير من المعتاد"),
+    (r"Lot (?P<lot>.+): where it went and who ate it", "الدفعة {lot}: أين ذهبت ومن أكل منها"),
+    (r"(?P<name>.+) dearer: followed to the dairy's feed cost", "{name} أغلى: متابعة الأثر حتى كلفة علف قسم الحليب"),
+    (r"(?P<name>.+): faster use brings a purchase forward", "{name}: الاستهلاك الأسرع يقدّم موعد الشراء"),
 ]
 
 SUMMARIES: list[tuple[str, str]] = [
@@ -117,6 +138,46 @@ SUMMARIES: list[tuple[str, str]] = [
     (rf"No explanation is shared by most of the animals whose milk fell; (?P<c>{N}) animal\(s\) could not be judged\. "
      r"An association in the records, not a proven cause\.",
      "لا يوجد تفسير مشترك بين معظم الحيوانات التي انخفض حليبها؛ {c} حيوان تعذّر الحكم عليها. ارتباط في السجلات، لا سبب مثبت."),
+    # v0.8.32 — crops, buying, money and the chains across them
+    (r"Each cycle is compared with the median of this farm's other cycles of the same crop; a gap is more than 15 %\. "
+     r"Compared within the farm, not against an outside benchmark\.",
+     "تُقارن كل دورة بوسيط الدورات الأخرى للمحصول نفسه في هذه المزرعة؛ الفرق المعتبر أكثر من 15 %. المقارنة داخل المزرعة، لا مع معيار خارجي."),
+    (rf"(?P<a>{N}) cycle\(s\) with a harvest, each read from its own records: inputs out of stock at their cost, labour, irrigation and expenses on the cycle\.",
+     "{a} دورة فيها حصاد، كل منها من سجلاتها: المدخلات المصروفة من المخزون بكلفتها، والعمل، والري، والمصاريف على الدورة."),
+    (rf"(?P<a>{N}) cycle\(s\) have costs recorded and nothing harvested: yield and margin cannot be worked out yet\.",
+     "{a} دورة سُجّلت لها تكاليف ولم يُحصد منها شيء: لا يمكن حساب الإنتاج والهامش بعد."),
+    (r"A cost that is not recorded is not counted as zero: these cycles' margins stay incomplete until it is\.",
+     "التكلفة غير المسجّلة لا تُحسب صفرًا: تبقى هوامش هذه الدورات ناقصة حتى تُسجَّل."),
+    (r"Water and its pumping cost set beside the yield and the margin of the same cycle: an association in the records, not a proven cause\.",
+     "المياه وكلفة ضخّها بجانب إنتاج الدورة نفسها وهامشها: ارتباط في السجلات، لا سبب مثبت."),
+    (r"Feed, medicines and farm inputs below the farm's minimum or reorder point, or whose available stock will not last their lead time, "
+     r"with the quote Origami would look at first and its expected cost\. Nothing is ordered: the manager decides in the usual purchase workflow\.",
+     "أعلاف وأدوية ومدخلات زراعية تحت الحد الأدنى أو نقطة إعادة الطلب في المزرعة، أو لا يكفي مخزونها المتاح لمدة التوريد، مع عرض السعر الذي يبدأ به Origami وكلفته المتوقعة. لا يُطلب شيء: المدير يقرر في مسار الشراء المعتاد."),
+    (rf"(?P<a>{N}) item\(s\) with a known use all have enough cover for their lead time\.",
+     "كل الأصناف ذات الاستهلاك المعروف ({a}) يكفي مخزونها لمدة التوريد."),
+    (r"What buying the items running short would cost at the quotes Origami would look at first — cash the farm will need, not money spent\.",
+     "كلفة شراء الأصناف الناقصة بحسب عروض الأسعار التي يبدأ بها Origami — نقد ستحتاجه المزرعة، لا مال صُرف."),
+    (r"The last price paid is more than 10 % above a current quote for the same item\. Check the quote's quality record and terms before changing supplier\.",
+     "آخر سعر مدفوع أعلى بأكثر من 10 % من عرض سعر حالي للصنف نفسه. راجِع سجل جودة العرض وشروطه قبل تغيير المورد."),
+    (r"Use over the last 7 days is at least twice the usual daily use of the 28 days before\. Check for a recording or count error, waste or a leak before treating it as real demand\.",
+     "الاستهلاك في آخر 7 أيام ضعف الاستهلاك اليومي المعتاد في الـ28 يومًا السابقة على الأقل. تحقّق من خطأ تسجيل أو جرد أو هدر أو تسرّب قبل اعتباره طلبًا حقيقيًا."),
+    (r"Gross margin is revenue less direct inputs; contribution margin is revenue less every cost recorded against the activity; "
+     r"net profit is all revenue less all recorded costs, and is provisional while a cost is known to be missing\.",
+     "الهامش الإجمالي هو الإيراد ناقص المدخلات المباشرة؛ هامش المساهمة هو الإيراد ناقص كل تكلفة مسجّلة على النشاط؛ صافي الربح هو كل الإيرادات ناقص كل التكاليف المسجّلة، ويبقى مؤقتًا ما دامت هناك تكلفة معروف أنها ناقصة."),
+    (r"Milk value less feed is the dairy's gross margin; less medicine, vet, labour and power it is its contribution margin\. "
+     r"Neither is profit: general costs are not taken off\.",
+     "قيمة الحليب ناقص العلف هي الهامش الإجمالي لقسم الحليب؛ وناقص الدواء والبيطري والعمل والطاقة هي هامش مساهمته. وليس أيٌّ منهما ربحًا: التكاليف العامة غير مخصومة."),
+    (r"(?P<m>\d{4}-\d{2}) against (?P<p>\d{4}-\d{2}), whole months from the books; the cost lines that moved most are named\.",
+     "{m} مقابل {p}، أشهر كاملة من الدفاتر؛ مع ذكر بنود التكلفة الأكثر تغيّرًا."),
+    (r"A cost line at least 1\.5 times its average of the three months before \(and more than 20 USD above it\)\. "
+     r"It may be a real change, a one-off or a recording error: the records say which\.",
+     "بند تكلفة يعادل 1.5 مرة على الأقل متوسطه في الأشهر الثلاثة السابقة (وأعلى منه بأكثر من 20 دولارًا). قد يكون تغيّرًا حقيقيًا أو حالة لمرة واحدة أو خطأ تسجيل: السجلات تبيّن ذلك."),
+    (r"Followed from the lot to its mixes, the animals fed them and their milk since\. Links in the records, not a proven cause\.",
+     "تتبّع من الدفعة إلى خلطاتها والحيوانات التي أكلتها وحليبها منذ ذلك الحين. روابط في السجلات، لا سبب مثبت."),
+    (r"The new lot's price, set beside what the dairy spent on feed and its milk value over feed in the same windows\. Links in the records, not a proven cause\.",
+     "سعر الدفعة الجديدة بجانب ما صرفه قسم الحليب على العلف وقيمة الحليب فوق العلف في الفترتين نفسيهما. روابط في السجلات، لا سبب مثبت."),
+    (r"Use rose, so the stock runs out sooner and a purchase is needed earlier\. Links in the records, not a proven cause\.",
+     "ارتفع الاستهلاك، فينفد المخزون أبكر ويلزم الشراء أبكر. روابط في السجلات، لا سبب مثبت."),
 ]
 
 _TITLES = [(re.compile(rf"^{p}$"), a) for p, a in TITLES]
